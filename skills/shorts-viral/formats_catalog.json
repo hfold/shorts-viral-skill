@@ -1,0 +1,13 @@
+{
+ "about": "Catalogo di riferimento dei formati visivi. Un formato descrive COME e fatto il video, non l'argomento ne il gancio. I formati di un giro emergono dai video (passo 5: descrizione libera, poi gruppi approvati dall'utente); quando un gruppo corrisponde a una voce di questo catalogo se ne usa il nome, cosi i giri e i settori si confrontano. Un gruppo nuovo che ricorre in piu giri va aggiunto qui.",
+ "formats": [
+  {"name": "Parlato in camera", "aliases": ["Talking head"], "shape": "una persona parla guardando la camera, anche con testo o grafiche sopra", "cue": "anteprima con un volto in primo piano, voce presente"},
+  {"name": "Voce fuori campo", "aliases": ["Voiceover"], "shape": "si sente una voce, ma si vedono immagini: cibo, preparazione, oggetti, scene", "cue": "anteprima senza volto, voce presente"},
+  {"name": "Dimostrazione muta", "aliases": [], "shape": "mani o persona che mostrano una preparazione, un esercizio o un prodotto con musica e testo, senza parlato", "cue": "nessuna voce, anteprima di cibo o azione"},
+  {"name": "Testo a schermo", "aliases": ["Slide"], "shape": "il contenuto e soprattutto testo su sfondo o immagine fissa: liste, meme, citazioni", "cue": "anteprima piena di testo, poco movimento"},
+  {"name": "Scenetta", "aliases": ["Sketch", "POV"], "shape": "una scena recitata, spesso con piu personaggi interpretati dalla stessa persona", "cue": "persona in posa o in costume, titolo con POV o 'quando...'"},
+  {"name": "Green screen / reazione", "aliases": ["Reazione"], "shape": "la persona davanti a un'immagine, un articolo o un altro video che commenta", "cue": "volto piccolo sopra uno sfondo con un'altra immagine"},
+  {"name": "Dialogo / intervista", "aliases": ["Intervista"], "shape": "due o piu persone: intervista per strada, paziente, ospite", "cue": "due persone nell'anteprima, microfono"},
+  {"name": "Spezzone di video lungo", "aliases": ["Clip podcast"], "shape": "un estratto di podcast, diretta, TV o video lungo", "cue": "inquadratura da studio o podcast, sottotitoli grandi"}
+ ]
+}

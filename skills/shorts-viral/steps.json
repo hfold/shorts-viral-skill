@@ -2,105 +2,470 @@
  "about": "Definizione dei passi di shorts-viral: cosa fa ogni passo, le domande esatte da fare all'utente, i valori predefiniti, il comando. Letto da run.py: non serve leggerlo a mano.",
  "steps": [
   {
-   "id": 0, "name": "Setup", "kind": "manual",
+   "id": 0,
+   "name": "Setup",
+   "kind": "manual",
    "explain": "Definisce lingua, obiettivo, dimensione dell'utente e i nomi di partenza. I nomi che l'utente conosce gia sono la fonte migliore: la ricerca per parole chiave perde i creator che scrivono titoli-gancio invece di titoli con parole chiave.",
    "questions": [
-    {"key": "lang", "text": "In che lingua sono i contenuti del settore?", "type": "text", "default": "it", "required": true},
-    {"key": "goal", "text": "Obiettivo della ricerca?", "type": "choice", "options": ["concorrenti", "format", "entrambi"], "default": "entrambi", "required": true,
-     "help": "concorrenti = altri professionisti come l'utente; format = idee da prendere ovunque, anche fuori settore; entrambi"},
-    {"key": "user_size", "text": "Quanti iscritti o follower ha l'account dell'utente?", "type": "int", "required": false,
-     "help": "Serve a preferire canali entro circa 10 volte la sua dimensione: un format che funziona a 1 milione spesso funziona perche e a 1 milione."},
-    {"key": "seeds", "text": "Creator o canali che conosci gia (@handle, URL o ID), separati da virgola", "type": "list", "required": false}
+    {
+     "key": "lang",
+     "text": "In che lingua sono i contenuti del settore?",
+     "type": "text",
+     "default": "it",
+     "required": true
+    },
+    {
+     "key": "goal",
+     "text": "Obiettivo della ricerca?",
+     "type": "choice",
+     "options": [
+      "concorrenti",
+      "format",
+      "entrambi"
+     ],
+     "default": "entrambi",
+     "required": true,
+     "help": "concorrenti = altri professionisti come l'utente; format = idee da prendere ovunque, anche fuori settore; entrambi"
+    },
+    {
+     "key": "user_size",
+     "text": "Quanti iscritti o follower ha l'account dell'utente?",
+     "type": "int",
+     "required": false,
+     "help": "Serve a preferire canali entro circa 10 volte la sua dimensione: un format che funziona a 1 milione spesso funziona perche e a 1 milione."
+    },
+    {
+     "key": "seeds",
+     "text": "Creator o canali che conosci gia (@handle, URL o ID), separati da virgola",
+     "type": "list",
+     "required": false
+    }
    ],
    "estimate": "istantaneo",
    "report": "Riepiloga le scelte e ricorda che i nomi noti sono la fonte migliore."
   },
   {
-   "id": 1, "network": true, "name": "Fonti", "kind": "auto", "background": true,
+   "id": 1,
+   "ytdlp": true,
+   "name": "Fonti",
+   "kind": "auto",
+   "background": true,
    "explain": "Trova i canali del settore da tre fonti: le pagine hashtag degli Shorts (trovano chi e bravo con gli Shorts), le ricerche per parole chiave (trovano i professionisti diretti, costano una richiesta ciascuna) e i canali seme (i nomi dell'utente).",
    "questions": [
-    {"key": "hashtags", "text": "Hashtag da usare (8-10, senza #)", "type": "list", "generate": true, "required": true,
-     "help": "Proponili per il settore e la lingua mescolando professione, temi e format. Avvisa che quelli generici sono internazionali e portano canali in altre lingue."},
-    {"key": "queries", "text": "Ricerche per parole chiave (3-5)", "type": "list", "generate": true, "required": false,
-     "help": "Proponile se l'obiettivo include i concorrenti: i nomi della professione. Nel giro di prova (nutrizione) gli hashtag hanno trovato 41 dei 50 Shorts migliori, ma le parole chiave hanno aggiunto 16 canali di professionisti che gli hashtag non trovavano."},
-    {"key": "resolve", "text": "Quanti Shorts aprire per hashtag per ricavarne il canale?", "type": "choice", "options": ["10", "20"], "default": "20",
-     "help": "10 = circa meta del tempo, trova meno canali"},
-    {"key": "per_tag", "text": "Shorts letti per hashtag", "type": "int", "default": 60}
+    {
+     "key": "hashtags",
+     "text": "Hashtag da usare (8-10, senza #)",
+     "type": "list",
+     "generate": true,
+     "required": true,
+     "help": "Proponili per il settore e la lingua mescolando professione, temi e format. Avvisa che quelli generici sono internazionali e portano canali in altre lingue."
+    },
+    {
+     "key": "queries",
+     "text": "Ricerche per parole chiave (3-5)",
+     "type": "list",
+     "generate": true,
+     "required": false,
+     "help": "Proponile se l'obiettivo include i concorrenti: i nomi della professione. Nel giro di prova (nutrizione) gli hashtag hanno trovato 41 dei 50 Shorts migliori, ma le parole chiave hanno aggiunto 16 canali di professionisti che gli hashtag non trovavano."
+    },
+    {
+     "key": "resolve",
+     "text": "Quanti Shorts aprire per hashtag per ricavarne il canale?",
+     "type": "choice",
+     "options": [
+      "10",
+      "20"
+     ],
+     "default": "20",
+     "help": "10 = circa meta del tempo, trova meno canali"
+    },
+    {
+     "key": "per_tag",
+     "text": "Shorts letti per hashtag",
+     "type": "int",
+     "default": 60
+    }
    ],
-   "estimate": "circa 2 minuti per hashtag con 20, circa 1 con 10; parole chiave e semi pochi secondi",
+   "estimate": "circa 2 minuti per hashtag con 20, circa 1 con 10; parole chiave e semi pochi secondi; poi circa 2 secondi per canale per i titoli recenti",
    "script": "discover.py",
-   "commands": [[["--hashtags", "{hashtags}"], ["--queries", "{queries}"], ["--seeds", "{data}/seeds.txt"], ["--resolve", "{resolve}"], ["--per-tag", "{per_tag}"], ["--lang", "{lang}"], ["--out", "{data}"]]],
+   "commands": [
+    [
+     [
+      "--hashtags",
+      "{hashtags}"
+     ],
+     [
+      "--queries",
+      "{queries}"
+     ],
+     [
+      "--seeds",
+      "{data}/seeds.txt"
+     ],
+     [
+      "--resolve",
+      "{resolve}"
+     ],
+     [
+      "--per-tag",
+      "{per_tag}"
+     ],
+     [
+      "--lang",
+      "{lang}"
+     ],
+     [
+      "--out",
+      "{data}"
+     ]
+    ]
+   ],
    "report": "Canali trovati per fonte e le prime righe della tabella. La colonna lingua e informativa, non un filtro verificato."
   },
   {
-   "id": 2, "name": "Selezione", "kind": "judgement", "file": "keep_candidates.tsv",
+   "id": 2,
+   "name": "Selezione",
+   "kind": "judgement",
+   "file": "keep_candidates.tsv",
    "explain": "Si decide quali canali tenere. Claude compila il file con decisione, gruppo e motivo per ogni canale; l'utente lo controlla. Il giudizio si basa su nome e tabella, non sull'apertura dei canali: va detto e vanno segnati gli incerti.",
-   "fill": "Per ogni riga: decision = keep o drop. Se keep: group = direct (stesso settore e lingua), adjacent (stesso pubblico, altro settore) o outsized (molto piu grande, solo per il formato). Se drop: reason = altra lingua, TV/giornale, azienda, fuori tema, un solo video... Se incerto scrivilo in reason anche per i keep.",
+   "fill": "Giudica ogni canale dal contenuto, non dal nome: leggi tags (gli hashtag con cui e stato trovato) e titoli_recenti (gli ultimi Shorts). Un canale i cui titoli parlano d'altro e drop con reason 'fuori tema', anche se ha usato l'hashtag del settore. Per ogni riga: decision = keep o drop. Se keep: group = direct (stesso settore e lingua), adjacent (stesso pubblico, altro settore) o outsized (molto piu grande, solo per il formato). Se drop: reason = altra lingua, TV/giornale, azienda, fuori tema, un solo video... Se incerto scrivilo in reason anche per i keep. Se avviso dice 'una sola comparsa', tienilo solo se i titoli confermano il settore; check 2 elenca quelli tenuti, da confermare con l'utente.",
    "questions": [],
    "estimate": "compilazione del file",
-   "report": "Quanti tenuti per gruppo, quanti scartati e perche, quali incerti. Proponi lo snowball: ospiti e collaboratori nei titoli dei migliori come nuovi semi (reset 0 e 1)."
+   "report": "Quanti tenuti per gruppo, quanti scartati e perche, quali incerti e quali tenuti con una sola comparsa (li elenca check 2), con due titoli ciascuno. Proponi lo snowball: ospiti e collaboratori nei titoli dei migliori come nuovi semi (reset 0 e 1)."
   },
   {
-   "id": 3, "network": true, "name": "Raccolta", "kind": "auto", "background": true,
+   "id": 3,
+   "ytdlp": true,
+   "name": "Raccolta",
+   "kind": "auto",
+   "background": true,
    "explain": "Per ogni canale tenuto legge gli ultimi N Shorts con le view, esclude quelli troppo giovani (date dal feed RSS pubblico del canale), calcola la mediana e il multiplo di ogni video.",
    "questions": [
-    {"key": "n", "text": "Shorts per canale", "type": "int", "default": 40},
-    {"key": "min_age_days", "text": "Escludere gli Shorts piu giovani di quanti giorni?", "type": "float", "default": 1,
-     "help": "Nel giro di prova l'ultimo Short di ogni canale stava in mediana a 0,49x e il multiplo si stabilizzava dal 4-5 piu recente; uno di 2 giorni di un canale grande era ancora a 0,42x. Una soglia piu alta (es. 7) e piu severa."},
-    {"key": "min_shorts", "text": "Minimo di Shorts per tenere un canale", "type": "int", "default": 12}
+    {
+     "key": "n",
+     "text": "Shorts per canale",
+     "type": "int",
+     "default": 40
+    },
+    {
+     "key": "min_age_days",
+     "text": "Escludere gli Shorts piu giovani di quanti giorni?",
+     "type": "float",
+     "default": 1,
+     "help": "Nel giro di prova l'ultimo Short di ogni canale stava in mediana a 0,49x e il multiplo si stabilizzava dal 4-5 piu recente; uno di 2 giorni di un canale grande era ancora a 0,42x. Una soglia piu alta (es. 7) e piu severa."
+    },
+    {
+     "key": "min_shorts",
+     "text": "Minimo di Shorts per tenere un canale",
+     "type": "int",
+     "default": 12
+    }
    ],
    "estimate": "circa 5 secondi per canale",
    "script": "collect.py",
-   "commands": [[["--out", "{data}"], ["--keep", "{data}/keep.txt"], ["--n", "{n}"], ["--min-age-days", "{min_age_days}"], ["--min-shorts", "{min_shorts}"], ["--lang", "{lang}"]]],
+   "commands": [
+    [
+     [
+      "--out",
+      "{data}"
+     ],
+     [
+      "--keep",
+      "{data}/keep.txt"
+     ],
+     [
+      "--n",
+      "{n}"
+     ],
+     [
+      "--min-age-days",
+      "{min_age_days}"
+     ],
+     [
+      "--min-shorts",
+      "{min_shorts}"
+     ],
+     [
+      "--lang",
+      "{lang}"
+     ]
+    ]
+   ],
    "report": "Canali raccolti e saltati, giovani esclusi, mediane, quanti sopra 3x e 10x, i primi 15. Segnala i canali che dominano gli outlier e gli outlier estremi (100x+). Chiedi se escludere canali: si fa con reset 2."
   },
   {
-   "id": 4, "network": true, "name": "Ganci", "kind": "auto", "background": true,
+   "id": 4,
+   "ytdlp": true,
+   "name": "Ganci",
+   "kind": "auto",
+   "background": true,
    "explain": "Per ogni canale sceglie i migliori, uno nella media e il peggiore (senza i medi e i deboli non si vede cosa distingue i migliori) e prende il gancio parlato dai sottotitoli automatici di YouTube. Nessun audio viene scaricato.",
    "questions": [
-    {"key": "top", "text": "Quanti Shorts migliori per canale", "type": "int", "default": 2},
-    {"key": "mid", "text": "Quanti nella media per canale", "type": "int", "default": 1},
-    {"key": "bottom", "text": "Quanti peggiori per canale", "type": "int", "default": 1},
-    {"key": "seconds", "text": "Finestra del gancio in secondi", "type": "float", "default": 3}
+    {
+     "key": "top",
+     "text": "Quanti Shorts migliori per canale",
+     "type": "int",
+     "default": 2
+    },
+    {
+     "key": "mid",
+     "text": "Quanti nella media per canale",
+     "type": "int",
+     "default": 1
+    },
+    {
+     "key": "bottom",
+     "text": "Quanti peggiori per canale",
+     "type": "int",
+     "default": 1
+    },
+    {
+     "key": "seconds",
+     "text": "Finestra del gancio in secondi",
+     "type": "float",
+     "default": 3
+    }
    ],
    "estimate": "circa 7 secondi per Short",
    "script": "hooks.py",
-   "commands": [[["--out", "{data}"], ["--top", "{top}"], ["--mid", "{mid}"], ["--bottom", "{bottom}"], ["--seconds", "{seconds}"], ["--lang", "{lang}"]]],
+   "commands": [
+    [
+     [
+      "--out",
+      "{data}"
+     ],
+     [
+      "--top",
+      "{top}"
+     ],
+     [
+      "--mid",
+      "{mid}"
+     ],
+     [
+      "--bottom",
+      "{bottom}"
+     ],
+     [
+      "--seconds",
+      "{seconds}"
+     ],
+     [
+      "--lang",
+      "{lang}"
+     ]
+    ]
+   ],
    "report": "Origine dei ganci: parlato entro la finestra, in ritardo, senza sottotitoli (di solito video senza voce: il titolo sostituisce il testo a schermo), errori."
   },
   {
-   "id": 5, "name": "Formule", "kind": "judgement", "file": "formulas.tsv",
-   "explain": "Claude assegna a ogni gancio del terzo migliore e del terzo peggiore una formula del catalogo e segna i fuori tema; l'utente controlla. E un giudizio, non una misura.",
-   "fill": "Per ogni riga: formula = un nome di formulas_catalog.json (vedi run.py catalog); se nessuna va bene, 'nuova: <nome>' con la definizione in note. off_topic = 1 se il video e fuori dal settore, altrimenti 0. Leggi solo le colonne multiple, account, hook, title.",
-   "questions": [],
-   "estimate": "compilazione del file",
-   "report": "Tabella compatta formula per migliori e peggiori, le incertezze e le formule nuove. Chiedi conferma prima del passo 6."
+   "id": 5,
+   "name": "Classificazione",
+   "kind": "judgement",
+   "file": "classify.tsv",
+   "explain": "Per ogni video del campione: con quale gancio apre (la forma, non l'argomento), di cosa parla (tema) e come e fatto (formato). Le categorie non si decidono prima: emergono dai video. Fase 1, Claude descrive liberamente ogni video guardando gancio, titolo e l'anteprima pubblica (una immagine per video, in fogli da 20). Fase 2, Claude propone i gruppi in cui ricadono le descrizioni, l'utente li approva, e ogni video va nel suo gruppo. I cataloghi servono solo a dare lo stesso nome ai gruppi che si ripetono tra giri e settori. E un giudizio, non una misura.",
+   "fill": "FASE 1, descrizione libera, riga per riga: descr_gancio = la FORMA del gancio in poche parole tue (es. 'cibo amato rifatto piu sano', 'risultato di una paziente con nome', 'domanda si/no su un alimento', 'spiega senza frase iniziale'); descr_tema = di cosa parla, 2-6 parole specifiche (es. 'colazione salata proteica', 'frutta la sera'); descr_formato = come e fatto, guardando i fogli DATA/sheets/sheetNN.jpg uno alla volta, dove la casella n e la riga n (es. 'lui in camera, cibo in green screen', 'mani che cucinano, musica, testo'); off_topic = 1 se il video non parla del settore, altrimenti 0. Conta l'argomento del video, non chi lo fa: una scenetta di coppia o un vlog personale e fuori tema anche se lo pubblica un professionista del settore. Giudica ogni video da se, mai copiando la decisione di un giro precedente. Se lo tieni in tema con un dubbio, scrivi 'tema dubbio' in note: check 5 lo mostra tra le verifiche. Usa anche voce e length; 'incerto' in note quando l'anteprima non basta. Poi run.py check 5. FASE 2, raggruppamento: raggruppa le descrizioni (8-15 formule, 8-12 temi, 5-8 formati); quando un gruppo corrisponde a una voce del catalogo (run.py catalog) o del giro precedente usa quel nome. Scrivi la proposta in formula, tema e formato (un nome di gruppo per riga) e lancia run.py check 5: stampa conteggi, esempi e le VERIFICHE DA MOSTRARE ALL'UTENTE (gruppi troppo larghi o troppo piccoli, numero fuori dal consigliato, fuori tema, incerti). Mostrali, correggi con l'utente, e dopo il suo ok lancia il run.py set 5 ... che check stampa, poi run.py check 5. Un video che non sta in nessun gruppo: 'altro: <nome>' con il motivo in note.",
+   "questions": [
+    {
+     "key": "thumbnails",
+     "text": "Scaricare le anteprime pubbliche per giudicare il formato?",
+     "type": "choice",
+     "options": [
+      "si",
+      "no"
+     ],
+     "default": "si",
+     "help": "Una immagine per video da i.ytimg.com, nessun video. Senza anteprime il formato si giudica solo da testo, voce e durata: meno affidabile."
+    },
+    {
+     "key": "per_sheet",
+     "text": "Anteprime per foglio",
+     "type": "int",
+     "default": 20
+    },
+    {
+     "key": "formulas",
+     "text": "Gruppi di formule di gancio",
+     "type": "list",
+     "later": true,
+     "help": "Non chiederli ora: si propongono nella fase 2, dopo aver descritto i video."
+    },
+    {
+     "key": "themes",
+     "text": "Gruppi di temi",
+     "type": "list",
+     "later": true,
+     "help": "Non chiederli ora: si propongono nella fase 2, dopo aver descritto i video."
+    },
+    {
+     "key": "formats",
+     "text": "Gruppi di formati",
+     "type": "list",
+     "later": true,
+     "help": "Non chiederli ora: si propongono nella fase 2, dopo aver descritto i video."
+    }
+   ],
+   "estimate": "circa 1 minuto per le anteprime, poi le due fasi di compilazione",
+   "script": "thumbs.py",
+   "commands": [
+    {
+     "if": "thumbnails=si",
+     "args": [
+      [
+       "--out",
+       "{data}"
+      ],
+      [
+       "--per-sheet",
+       "{per_sheet}"
+      ]
+     ]
+    }
+   ],
+   "report": "Fase 1: quanti video descritti, quali incerti. Fase 2: i gruppi proposti per formule, temi e formati, con conteggi ed esempi, da far approvare; quali sono nuovi rispetto ai cataloghi. Alla fine check 5 stampa il RANKING PER GRUPPO: per ganci, temi e formati, ogni gruppo con video, canali, multiplo tipico e indice (1,0 = come il campione). Mostralo in tre tabelle compatte, i gruppi 'pochi dati' a parte. Niente combinazioni: sono il passo 6. Chiedi conferma prima del passo 6."
   },
   {
-   "id": 6, "name": "Risultati", "kind": "auto",
-   "explain": "Lo script conta ogni formula nei due terzi con soglie fisse (casi, rapporto, canali distinti) e confronta caratteristiche misurate: numero, domanda, avvertimento, 'tu', maiuscolo, emoji, lunghezza del gancio, durata, inizio del parlato.",
+   "id": 6,
+   "name": "Ranking",
+   "kind": "auto",
+   "explain": "Lo script mette in classifica ganci (formule), temi e formati: quante volte ognuno compare nel terzo migliore e nel peggiore, con soglie fisse (casi, rapporto, canali distinti), e il multiplo mediano su tutto il campione. Poi le combinazioni tema + formato, formula + tema e formula + formato, e le caratteristiche misurate: numero, domanda, avvertimento, 'tu', maiuscolo, emoji, lunghezza del gancio, durata, inizio del parlato. Scrive 06-report.md e lo swipe file.",
    "questions": [
-    {"key": "min_count", "text": "Casi minimi per un risultato", "type": "int", "default": 4},
-    {"key": "min_ratio", "text": "Quante volte piu frequente dell'altro gruppo", "type": "float", "default": 2},
-    {"key": "min_channels", "text": "Canali distinti minimi", "type": "int", "default": 3}
+    {
+     "key": "min_count",
+     "text": "Casi minimi per un risultato",
+     "type": "int",
+     "default": 4
+    },
+    {
+     "key": "min_ratio",
+     "text": "Quante volte piu frequente dell'altro gruppo",
+     "type": "float",
+     "default": 2
+    },
+    {
+     "key": "min_channels",
+     "text": "Canali distinti minimi",
+     "type": "int",
+     "default": 3
+    }
    ],
    "estimate": "istantaneo",
    "script": "rank.py",
    "commands": [
-    [["--out", "{data}"], ["--md", "{data}/swipe.md"], ["--formulas", "{data}/formulas.tsv"], ["--drop-off-topic", ""], ["--min-count", "{min_count}"], ["--min-ratio", "{min_ratio}"], ["--min-channels", "{min_channels}"]],
-    [["--out", "{data}"], ["--top", "0"], ["--formulas", "{data}/formulas.tsv"], ["--min-count", "{min_count}"], ["--min-ratio", "{min_ratio}"], ["--min-channels", "{min_channels}"]]
+    [
+     [
+      "--out",
+      "{data}"
+     ],
+     [
+      "--md",
+      "{data}/06-swipe.md"
+     ],
+     [
+      "--report",
+      "{data}/06-report.md"
+     ],
+     [
+      "--title",
+      "{sector} {date}"
+     ],
+     [
+      "--classify",
+      "{data}/classify.tsv"
+     ],
+     [
+      "--drop-off-topic",
+      ""
+     ],
+     [
+      "--min-count",
+      "{min_count}"
+     ],
+     [
+      "--min-ratio",
+      "{min_ratio}"
+     ],
+     [
+      "--min-channels",
+      "{min_channels}"
+     ]
+    ],
+    [
+     [
+      "--out",
+      "{data}"
+     ],
+     [
+      "--top",
+      "0"
+     ],
+     [
+      "--classify",
+      "{data}/classify.tsv"
+     ],
+     [
+      "--min-count",
+      "{min_count}"
+     ],
+     [
+      "--min-ratio",
+      "{min_ratio}"
+     ],
+     [
+      "--min-channels",
+      "{min_channels}"
+     ]
+    ]
    ],
-   "report": "Solo: formule che ricorrono nei migliori, nei peggiori, le misure, le indicazioni sotto soglia; affidabilita e limiti; quando un esito cambia includendo i fuori tema (seconda esecuzione). Poi registra i risultati con run.py note 6 \"...\"."
+   "report": "Le combinazioni e il ranking aggregato; i tre ranking per gruppo sono gia stati mostrati al passo 5, richiamali in una riga ciascuno. 1) Combinazioni a coppie (tema + formato, formula + tema, formula + formato): le prime e le ultime, con video e canali. 2) RANKING AGGREGATO: le combinazioni formula + tema + formato in cima e in fondo; per ognuna il punteggio (quanto promette, dagli indici dei tre gruppi) e quante volte e gia stata provata nel campione: separa quelle provate (almeno 3 video da 2 canali) da quelle che sono solo una previsione. 3) Le misure con uno scarto chiaro; affidabilita e limiti; quando un esito cambia includendo i fuori tema (seconda esecuzione). Niente idee e niente conclusioni: sono il passo 7. Indica DATA/06-report.md. Poi run.py note 6 \"...\" con il ranking aggregato in 3-6 righe."
   },
   {
-   "id": 7, "name": "I tuoi ganci", "kind": "manual", "optional": true,
-   "explain": "Per le formule che ricorrono nei migliori Claude scrive ganci dell'utente: suo argomento, suo esempio, suo numero. Mai 'fai un video come questo'.",
+   "id": 7,
+   "name": "Conclusioni e idee",
+   "kind": "manual",
+   "file": "07-ideas.md",
+   "explain": "Si mescolano i risultati del ranking (quali ganci, temi e formati funzionano insieme, cosa evitare) e si propongono idee di video concrete, adatte a chi e l'utente e a quanto tempo ha. Le idee sono proposte di Claude basate sui dati, non risultati misurati.",
+   "fill": "Scrivi DATA/07-ideas.md con queste sezioni. 1 Conclusioni: 3-6 frasi che mescolano i risultati di 06-report.md (combinazioni vincenti di gancio, tema e formato; cosa evitare); ogni frase cita i numeri del report, nessun numero nuovo. 2 Posizionamento: un angolo per l'utente, dalle sue risposte e dai temi con buon multiplo trattati da pochi canali. 3 Serie: 2-3 format ricorrenti, ciascuno con nome, tema, formato, formula, durata, frequenza. 4 Idee: 10 video, ciascuno con titolo di lavoro, gancio pronto da dire (la prima frase), tema, formato, formula, durata indicativa, la riga del report su cui si basa e 1-2 link di esempio dal campione: i video con la stessa formula, tema e formato (classify.tsv, url in captured.tsv), i piu alti per multiplo, fuori tema esclusi, e che parlano dello stesso argomento dell'idea (leggi titolo e descr_tema: le etichette uguali non bastano); se la combinazione esatta non c'e, il video piu vicino vale solo se cambia il formato o il gancio, mai l'argomento: scrivi cosa cambia. Se nessun video del campione parla dell'argomento dell'idea, niente link: scrivi 'nessun esempio nel campione' e mettila tra le scommesse. Le idee partono dai dati (combinazioni ed esempi che esistono), non da un'idea a cui cercare un appoggio; anche la riga del report citata deve riguardare lo stesso argomento. Gli esempi mostrano la forma, non si rifanno: se il gancio proposto somiglia a quello dell'esempio, cambialo. 5 Da evitare. Mai 'rifai questo video': tema, esempio e numeri devono essere dell'utente. Poi scrivi DATA/07-ideas-whatsapp.txt, la versione da incollare in un messaggio WhatsApp per chi deve girare i video: piu corta, linguaggio semplice e numeri a parole (niente 'indice' ne nomi tecnici dei gruppi). Formattazione solo quella di WhatsApp: *grassetto*, _corsivo_, elenchi con - o 1.; niente tabelle, niente titoli con #, niente **, niente link [testo](url). Sezioni: titolo e una riga sul metodo; cosa funziona (3-4 punti); posizionamento; serie (una riga ciascuna); le 10 idee, ognuna in un blocco: numero e *titolo*, la prima frase tra virgolette, _come girarla_, una riga 'Esempio: <url>' per ogni link, o 'Nessun esempio nel campione'; quali idee sono gia provate e quali scommesse, con l'ordine delle settimane; da evitare; i fatti da verificare. Mostra all'utente una sintesi, raccogli le correzioni (su entrambi i file), poi run.py done 7 --note \"...\": controlla che i due file esistano, che ogni idea abbia il suo link o 'nessun esempio nel campione' e che il txt non abbia formattazione che WhatsApp non legge.",
    "questions": [
-    {"key": "topics", "text": "Di quali argomenti parli nei tuoi contenuti?", "type": "list", "required": true},
-    {"key": "voice", "text": "Percorso del tuo voice.md, se ce l'hai", "type": "text", "required": false}
+    {
+     "key": "profile",
+     "text": "Chi sei: professione o competenza che puoi dichiarare (es. nutrizionista, appassionato)",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "camera",
+     "text": "Ti va di metterci la faccia?",
+     "type": "choice",
+     "options": [
+      "si",
+      "solo voce",
+      "no"
+     ],
+     "required": true
+    },
+    {
+     "key": "per_week",
+     "text": "Quanti video a settimana riesci a fare?",
+     "type": "int",
+     "required": true
+    },
+    {
+     "key": "audience",
+     "text": "A chi vuoi parlare (pubblico, problema che risolvi)?",
+     "type": "text",
+     "required": false
+    },
+    {
+     "key": "voice",
+     "text": "Percorso del tuo voice.md, se ce l'hai",
+     "type": "text",
+     "required": false
+    }
    ],
    "estimate": "pochi minuti",
-   "report": "3 ganci per formula vincente, pronti da dire. Offri /ig-reel o /yt-script se installati. Poi run.py done 7 --note \"...\"."
+   "report": "Sintesi di 07-ideas.md (e il percorso di 07-ideas-whatsapp.txt, da incollare su WhatsApp): conclusioni, posizionamento, serie, le 10 idee in una riga ciascuna. Offri /yt-script o /ig-reel per scrivere i copioni e /yt-plan per il calendario, se installati.",
+   "share_file": "07-ideas-whatsapp.txt"
   }
  ]
 }

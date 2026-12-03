@@ -56,6 +56,8 @@ def main():
     ap.add_argument("--show", type=int, default=40, help="quanti canali stampare nel riepilogo")
     ap.add_argument("--per-tag", type=int, default=60, help="Shorts letti per hashtag")
     ap.add_argument("--resolve", type=int, default=20, help="Shorts aperti per hashtag per ricavare il canale")
+    ap.add_argument("--titles", type=int, default=5,
+                    help="titoli degli ultimi Shorts letti per canale, per il passo 2 (0 = nessuno)")
     ap.add_argument("--lang", default="it")
     ap.add_argument("--out", required=True, help="cartella dati")
     a = ap.parse_args()
@@ -125,6 +127,15 @@ def main():
                 "hits": 0, "best_views": 0, "tags": [], "source": "seed"})
             if "seed" not in c["source"]:
                 c["source"] = f"{c['source']}+seed"
+
+    # Titoli recenti: l'hashtag dice solo che il canale l'ha usato una volta; i titoli dicono di cosa parla.
+    if a.titles:
+        recent = ydl(a.lang, flat=True, playlistend=a.titles)
+        todo = [c for c in channels.values() if "recent" not in c]
+        for c in todo:
+            info = extract(recent, f"https://www.youtube.com/channel/{c['channel_id']}/shorts")
+            c["recent"] = [clean(e.get("title") or "", 80) for e in (info.get("entries") or []) if e][:a.titles]
+        print(f"titoli recenti letti per {len(todo)} canali")
 
     save_json(list(channels.values()), path)
     rows = sorted(channels.values(), key=lambda c: (-c["hits"], -(c["best_views"] or 0)))

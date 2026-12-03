@@ -27,10 +27,10 @@ git clone https://github.com/hfold/shorts-viral-skill.git
 cp -r shorts-viral-skill/skills/shorts-viral ~/.claude/skills/
 ```
 
-Requisiti: Python 3.9 o successivo e [yt-dlp](https://github.com/yt-dlp/yt-dlp):
+Requisiti: Python 3.9 o successivo, [yt-dlp](https://github.com/yt-dlp/yt-dlp) e, per i fogli di anteprime, Pillow:
 
 ```bash
-python -m pip install --user -U yt-dlp
+python -m pip install --user -U yt-dlp pillow
 ```
 
 La skill è stata provata con yt-dlp 2026.11.23 (`requirements.txt`). Non è bloccata su una versione precisa, perché YouTube cambia spesso e yt-dlp va tenuto aggiornato. `run.py` avvisa se la versione installata è più vecchia, e se è diversa da quella del giro precedente o da quella con cui è iniziato il giro in corso. La versione usata in ogni passo resta scritta in `run.md`.
@@ -50,9 +50,9 @@ In Claude Code: `/shorts-viral` oppure *"cosa funziona negli Shorts della mia ni
 | 2 Selezione | giudizio | Claude compila `keep_candidates.tsv` (tieni/scarta, gruppo, motivo), tu controlli, `run.py check 2` lo valida |
 | 3 Raccolta | script `collect.py` | ultimi 40 Shorts per canale, esclusi quelli troppo giovani, mediana, multipli |
 | 4 Ganci | script `hooks.py` | campione per canale (2 migliori, 1 medio, 1 peggiore) e gancio dai sottotitoli |
-| 5 Formule | giudizio | Claude assegna una formula del catalogo (`formulas_catalog.json`) ai ganci dei terzi migliore e peggiore, tu controlli, `run.py check 5` lo valida |
-| 6 Risultati | script `rank.py` | conteggi con soglie fisse, caratteristiche misurate, swipe file in markdown |
-| 7 I tuoi ganci | facoltativo | ganci tuoi sulle formule che funzionano |
+| 5 Classificazione | giudizio | per ogni video: forma del gancio, tema e formato. Le categorie emergono dai video: prima Claude descrive liberamente ciascuno (gancio, titolo e anteprima pubblica, in fogli da 20 con `thumbs.py`), poi propone i gruppi, tu li approvi e ogni video va nel suo gruppo; a fine passo un ranking di ogni gruppo per multiplo tipico. I cataloghi (`formulas_catalog.json`, `formats_catalog.json`) servono solo a dare lo stesso nome ai gruppi che si ripetono tra giri; `run.py check 5` lo valida |
+| 6 Ranking | script `rank.py` | combinazioni a coppie e ranking aggregato formula + tema + formato (punteggio dagli indici dei tre gruppi, accanto a quante volte e stata provata davvero), caratteristiche misurate; scrive `06-report.md` e lo swipe file |
+| 7 Conclusioni e idee | con te | mescola i risultati e propone posizionamento, serie ricorrenti e 10 idee di video concrete, adatte a chi sei e al tempo che hai; scritte in `07-ideas.md` e, in breve, in `07-ideas-whatsapp.txt` da incollare su WhatsApp |
 
 Comandi principali (li usa Claude, ma puoi usarli anche tu): `run.py init --sector "..."`, `status`, `ask N`, `set N chiave=valore`, `summary N`, `confirm N`, `exec N`, `check N`, `reset N`, `catalog`. Elenco completo: `python run.py --help`.
 
@@ -63,6 +63,7 @@ I dati finiscono in `shorts-viral-data/<nicchia>/<anno-mese-giorno>/` (un second
 - **Chi non usa gli hashtag e non è tra i tuoi nomi di partenza resta fuori.** La scoperta dei canali è migliore della ricerca per parole chiave, ma non completa.
 - **Le view nelle liste di YouTube sono arrotondate** (es. "1,4 Mln"). Vanno bene per i multipli, non per i conti esatti.
 - **Alcuni Shorts non hanno sottotitoli automatici.** In quel caso il gancio è il titolo, e viene segnalato.
+- **Multiplo tipico = media geometrica dei multipli del gruppo.** La raccolta prende apposta i video migliori, mediani e peggiori di ogni canale: la mediana si appiattirebbe su 1,0x, la media geometrica usa tutti i video senza farsi trascinare dai pochi a 100x. Serve a confrontare i gruppi, non a prevedere le view.
 - **Un campione piccolo dà indicazioni, non prove.** Con meno di circa 30 Shorts e 6 canali lo script lo dice.
 
 ## Uso responsabile

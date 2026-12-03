@@ -1,5 +1,5 @@
 {
- "about": "Catalogo delle formule di gancio. Una formula descrive la FORMA del gancio, non l'argomento. Se nessuna va bene si usa 'nuova: <nome>' in formulas.tsv con la definizione nella colonna note; se ricorre in piu giri, va aggiunta qui.",
+ "about": "Catalogo di riferimento delle formule di gancio. Una formula descrive la FORMA del gancio, non l'argomento. Le formule di un giro emergono dai ganci (passo 5: descrizione libera, poi gruppi approvati dall'utente); quando un gruppo corrisponde a una voce di questo catalogo se ne usa il nome, cosi i giri e i settori si confrontano. Un gruppo nuovo che ricorre in piu giri va aggiunto qui.",
  "formulas": [
   {"name": "Versione migliore", "aliases": [], "shape": "la versione piu sana, economica, facile o veloce di qualcosa di familiare e desiderato", "example": "Torta al limone senza farina", "not_to_confuse": "Dimostrazione senza gancio: se il video mostra e basta, senza promettere un vantaggio rispetto all'originale"},
   {"name": "Errore", "aliases": [], "shape": "l'errore che lo spettatore sta facendo, spesso senza saperlo", "example": "5 errori col congelatore che fai senza saperlo", "not_to_confuse": "Avvertimento: l'errore riguarda un comportamento dello spettatore, l'avvertimento un pericolo esterno"},

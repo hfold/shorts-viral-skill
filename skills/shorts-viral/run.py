@@ -8,7 +8,7 @@ sessione (da steps.json), impedisce di saltare passi e scrive run.md da solo.
     python run.py list                            i giri presenti
     python run.py status                          a che passo siamo e cosa fare adesso
     python run.py ask N                           le domande del passo N, con i valori proposti
-    python run.py set N chiave=valore ...         registra le risposte dell'utente (liste separate da virgola)
+    python run.py set N chiave=valore ...         registra le risposte dell'utente (liste separate da virgola, o da ; se un nome contiene una virgola)
     python run.py summary N                       riepilogo da mostrare all'utente prima di eseguire
     python run.py confirm N                       l'utente ha dato il via libera
     python run.py exec N                          esegue il passo (solo se confermato e se i precedenti sono finiti)
@@ -16,7 +16,7 @@ sessione (da steps.json), impedisce di saltare passi e scrive run.md da solo.
     python run.py note N "testo"                  aggiunge una nota al passo (es. i risultati del passo 6)
     python run.py done N --note "testo"           chiude un passo senza comando (es. 7)
     python run.py reset N                         riapre il passo N; i passi dopo diventano "da rifare"
-    python run.py catalog                         il catalogo delle formule
+    python run.py catalog [formule|formati]       i cataloghi delle formule e dei formati
 
 Senza --data si usa il giro modificato piu di recente in ./shorts-viral-data.
 """
@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from common import setup_utf8, thirds  # noqa: E402
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 # Versione di yt-dlp con cui la skill e stata provata. Sotto questa si avvisa:
 # YouTube cambia spesso e le versioni vecchie smettono di leggere i dati. Non si
 # blocca una versione esatta, perche yt-dlp va aggiornato per continuare a funzionare.
@@ -44,6 +44,8 @@ with open(os.path.join(HERE, "steps.json"), encoding="utf-8") as _fh:
     STEPS = {str(s["id"]): s for s in json.load(_fh)["steps"]}
 with open(os.path.join(HERE, "formulas_catalog.json"), encoding="utf-8") as _fh:
     CATALOG = json.load(_fh)["formulas"]
+with open(os.path.join(HERE, "formats_catalog.json"), encoding="utf-8") as _fh:
+    FORMATS = json.load(_fh)["formats"]
 
 ICON = {"pending": "⬜", "set": "✏️", "confirmed": "👍", "running": "⏳", "awaiting_file": "📝",
         "done": "✅", "failed": "❌", "stale": "🔁"}
@@ -143,7 +145,7 @@ def previous_choices(st, n):
 def parse_value(q, raw):
     t = q["type"]
     if t == "list":
-        return [x.strip() for x in raw.split(",") if x.strip()]
+        return [x.strip() for x in raw.split(";" if ";" in raw else ",") if x.strip()]
     if t == "int":
         return int(raw)
     if t == "float":
@@ -181,12 +183,17 @@ def render(st, n):
     s = STEPS[str(n)]
     if not s.get("script"):
         return []
-    ctx = {"data": st["_data"], "lang": value(st, 0, "lang") or "it"}
+    ctx = {"data": st["_data"], "lang": value(st, 0, "lang") or "it", "sector": st["sector"], "date": st["date"]}
     for q in s["questions"]:
         v = value(st, n, q["key"])
         ctx[q["key"]] = ",".join(map(str, v)) if isinstance(v, list) else ("" if v is None else str(v))
     cmds = []
     for spec in s["commands"]:
+        if isinstance(spec, dict):          # {"if": "chiave=valore", "args": [...]}
+            k, want = spec["if"].split("=", 1)
+            if str(ctx.get(k, "")).lower() != want.lower():
+                continue
+            spec = spec["args"]
         args = [sys.executable, os.path.join(HERE, s["script"])]
         for flag, tmpl in spec:
             if tmpl == "":
@@ -324,13 +331,22 @@ def cmd_ask(a):
     print(f"\nCosa fa: {s['explain']}")
     print(f"Tempo: {s['estimate']}")
     if s["kind"] == "judgement":
-        print(f"\nPasso di giudizio: nessuna domanda. run.py summary {n} -> confirm -> exec prepara {s['file']}.")
+        print(f"\nPasso di giudizio: exec prepara {s['file']}, che va compilato e poi controllato con check.")
         print(f"Come compilarlo: {s['fill']}")
-        return
+        if not s["questions"]:
+            print(f"Nessuna domanda: run.py summary {n} -> confirm -> exec.")
+            return
+    if s["kind"] == "manual" and s.get("fill"):
+        print(f"Come farlo: {s['fill']}")
     prev = previous_choices(st, n)
     print(f"\nDomande da fare all'utente (settore: {st['sector']}, lingua: {value(st, 0, 'lang') or 'it'}):")
     for q in s["questions"]:
         cur = step_state(st, n)["choices"].get(q["key"])
+        if q.get("later") and cur is None:
+            print(f"  - {q['key']}: {q['text']}  -> NON chiederlo ora. {q.get('help', '')}")
+            if q["key"] in prev:
+                print(f"      giro precedente: {show(prev[q['key']])}")
+            continue
         line = f"  - {q['key']} ({q['type']}{', obbligatoria' if q.get('required') else ''}): {q['text']}"
         if q.get("options"):
             line += f"  opzioni: {' | '.join(q['options'])}"
@@ -345,7 +361,7 @@ def cmd_ask(a):
             print(f"      predefinito: {show(q['default'])}")
         if q.get("help"):
             print(f"      nota: {q['help']}")
-    print(f"\nPoi:  run.py set {n} chiave=valore ...   (liste separate da virgola)")
+    print(f"\nPoi:  run.py set {n} chiave=valore ...   (liste separate da virgola, o da ; se un nome contiene una virgola)")
 
 
 def cmd_set(a):
@@ -363,9 +379,13 @@ def cmd_set(a):
             ss["choices"][k] = parse_value(qs[k], raw)
         except ValueError as e:
             sys.exit(f"{k}: {e}")
+    log(st, n, "risposte registrate: " + ", ".join(a.pairs))
+    if ss["status"] == "awaiting_file":     # es. i gruppi del passo 6, decisi durante la compilazione
+        save(st)
+        print(f"Registrato. Il file {s['file']} resta da compilare; poi  run.py check {n}")
+        return
     ss["status"] = "set"
     invalidate_after(st, n)
-    log(st, n, "risposte registrate: " + ", ".join(a.pairs))
     save(st)
     print(f"Registrato. Prossimo:  run.py summary {n}")
 
@@ -407,10 +427,11 @@ def cmd_confirm(a):
     print(f"Confermato. Prossimo:  run.py exec {n}")
 
 
-def run_commands(st, n):
+def run_commands(st, n, final=True):
+    """Esegue i comandi del passo. final=False: passo di giudizio, il file va ancora preparato."""
     cmds = render(st, n)
     ss = step_state(st, n)
-    if STEPS[str(n)].get("network"):
+    if STEPS[str(n)].get("ytdlp"):
         v = ytdlp_version()
         for w in ytdlp_warnings(v):
             print(w)
@@ -442,7 +463,10 @@ def run_commands(st, n):
                 log(st, n, f"fallito (codice {p.returncode})")
                 save(st)
                 sys.exit(f"\nPasso {n} fallito: vedi {logpath}")
-    ss["status"], ss["result"] = "done", tail[-8:]
+    ss["result"] = tail[-8:]
+    if not final:
+        return
+    ss["status"] = "done"
     log(st, n, "eseguito")
     save(st)
     print(f"\nPasso {n} fatto. Log completo: {logpath}")
@@ -469,8 +493,8 @@ def prepare_keep(st, fresh=False):
     with open(os.path.join(st["_data"], "channels.json"), encoding="utf-8") as fh:
         chans = json.load(fh)
     chans.sort(key=lambda c: (-c["hits"], -(c.get("best_views") or 0)))
-    cols = ["channel_id", "handle", "channel", "subs", "hits", "best_views", "lingua", "source",
-            "decision", "group", "reason"]
+    cols = ["channel_id", "handle", "channel", "subs", "hits", "best_views", "lingua", "source", "tags",
+            "titoli_recenti", "avviso", "decision", "group", "reason"]
     rows = []
     for c in chans:
         langs = c.get("langs") or {}
@@ -478,6 +502,8 @@ def prepare_keep(st, fresh=False):
              "channel": " ".join(str(c.get("channel") or "").split()), "subs": c.get("subs") or "",
              "hits": c["hits"], "best_views": c.get("best_views") or 0,
              "lingua": max(langs, key=langs.get) if langs else "", "source": c.get("source"),
+             "tags": ", ".join(c.get("tags") or []), "titoli_recenti": " / ".join(c.get("recent") or []),
+             "avviso": single_hit(c),
              "decision": "keep" if "seed" in str(c.get("source")) else "", "group": "", "reason": ""}
         r.update(old.get(c["channel_id"], {}))
         rows.append(r)
@@ -485,24 +511,60 @@ def prepare_keep(st, fresh=False):
     return path, len(rows), sum(bool(old.get(r["channel_id"], {}).get("decision")) for r in rows)
 
 
-def prepare_formulas(st, fresh=False):
-    path = os.path.join(st["_data"], "formulas.tsv")
-    old = previous_rows(path, "id", ("formula", "off_topic", "note"), fresh)
+def single_hit(c):
+    """Trovato una volta sola e solo da hashtag: l'hashtag potrebbe essere un caso, va confermato dai titoli."""
+    return "una sola comparsa, da confermare" if (c.get("hits") or 0) <= 1 and c.get("source") == "hashtag" else ""
+
+
+def prepare_classify(st, fresh=False):
+    """Tutto il campione, nello stesso ordine dei fogli di anteprime (riga n = casella n)."""
+    path = os.path.join(st["_data"], "classify.tsv")
+    fields = ("descr_gancio", "descr_tema", "descr_formato", "formula", "tema", "formato", "off_topic", "note")
+    old = previous_rows(path, "id", fields, fresh)
     with open(os.path.join(st["_data"], "captured.tsv"), encoding="utf-8") as fh:
-        captured = list(csv.DictReader(fh, delimiter="\t"))
-    _, top, bottom = thirds(captured)
-    cols = ["id", "group", "multiple", "account", "hook", "title", "formula", "off_topic", "note"]
+        captured, top, bottom = thirds(list(csv.DictReader(fh, delimiter="\t")))
+    tops, bottoms = {id(r) for r in top}, {id(r) for r in bottom}
+    cols = ["n", "id", "group", "multiple", "account", "hook", "title", "length", "voce"] + list(fields)
     rows = []
-    for g, grp in (("top", top), ("bottom", bottom)):
-        for c in grp:
-            vid = c["url"].rsplit("/", 1)[-1]
-            r = {"id": vid, "group": g, "multiple": c["multiple"], "account": c["account"], "hook": c["hook"],
-                 "title": c["title"] if c.get("hook_source", "").startswith("captions") else "",
-                 "formula": "", "off_topic": "", "note": ""}
-            r.update(old.get(vid, {}))
-            rows.append(r)
+    for i, c in enumerate(captured, 1):
+        src = c.get("hook_source", "")
+        r = {"n": i, "id": c["url"].rsplit("/", 1)[-1],
+             "group": "top" if id(c) in tops else ("bottom" if id(c) in bottoms else "mid"),
+             "multiple": c["multiple"], "account": c["account"], "hook": c["hook"],
+             "title": c["title"] if src.startswith("captions") else "", "length": c.get("length", ""),
+             "voce": "si" if src.startswith("captions") else ("no" if src == "title" else "?")}
+        r.update({f: "" for f in fields})
+        r.update({k: v for k, v in old.get(r["id"], {}).items() if v})
+        rows.append(r)
     write_tsv(path, cols, rows)
-    return path, len(rows), sum(bool(old.get(r["id"], {}).get("formula")) for r in rows)
+    return path, len(rows), sum(bool(old.get(r["id"], {}).get("descr_gancio")) for r in rows)
+
+
+def canonical(catalog):
+    names = {}
+    for f in catalog:
+        names[f["name"].lower()] = f["name"]
+        for al in f.get("aliases", []):
+            names[al.lower()] = f["name"]
+    return names
+
+
+def check_label(rows, col, names, new_prefix, errors, where):
+    """Valore dal catalogo (normalizzato al nome ufficiale) oppure '<new_prefix> nome' con la nota."""
+    new = []
+    for i, r in enumerate(rows, 2):
+        v = (r.get(col) or "").strip()
+        if not v:
+            errors.append(f"riga {i} ({r['account']}): {col} mancante")
+        elif v.lower().startswith(new_prefix):
+            if not (r.get("note") or "").strip():
+                errors.append(f"riga {i}: {col} '{v}' senza spiegazione in note")
+            new.append(v)
+        elif v.lower() not in names:
+            errors.append(f"riga {i}: {col} '{v}' non e tra {where} e non inizia con '{new_prefix}'")
+        else:
+            r[col] = names[v.lower()]
+    return new
 
 
 def cmd_exec(a):
@@ -518,7 +580,10 @@ def cmd_exec(a):
     if s["kind"] == "auto":
         run_commands(st, n)
     elif s["kind"] == "judgement":
-        path, rows, kept = (prepare_keep if n == "2" else prepare_formulas)(st, fresh=a.force)
+        if s.get("script"):
+            run_commands(st, n, final=False)
+        prepare = {"keep_candidates.tsv": prepare_keep, "classify.tsv": prepare_classify}[s["file"]]
+        path, rows, kept = prepare(st, fresh=a.force)
         ss["status"] = "awaiting_file"
         log(st, n, f"preparato {s['file']} ({rows} righe, {kept} con decisioni gia prese)")
         save(st)
@@ -566,33 +631,58 @@ def cmd_check(a):
             by = {g: sum(r["group"].strip().lower() == g for r in keep) for g in sorted(groups)}
             result = [f"tenuti {len(keep)} ({', '.join(f'{g} {c}' for g, c in by.items())}), "
                       f"scartati {len(rows) - len(keep)}"]
+            single = [r.get("handle") or r["channel"] for r in keep if (r.get("avviso") or "").strip()]
+            if single:
+                result[0] += (f". Tenuti con una sola comparsa, da confermare con l'utente guardando i titoli: "
+                              f"{', '.join(single)}")
     else:
-        names = {f["name"].lower(): f["name"] for f in CATALOG}
-        for f in CATALOG:
-            for al in f.get("aliases", []):
-                names[al.lower()] = f["name"]
-        new = []
+        cfg = two_phase(n)
         for i, r in enumerate(rows, 2):
-            f = (r.get("formula") or "").strip()
-            if not f:
-                errors.append(f"riga {i} ({r['account']}): formula mancante")
-            elif f.lower().startswith("nuova:"):
-                if not (r.get("note") or "").strip():
-                    errors.append(f"riga {i}: formula nuova senza definizione in note")
-                new.append(f)
-            elif f.lower() not in names:
-                errors.append(f"riga {i}: '{f}' non e nel catalogo (run.py catalog) e non inizia con 'nuova:'")
-            else:
-                r["formula"] = names[f.lower()]
+            for col in cfg["describe"]:
+                if not (r.get(col) or "").strip():
+                    errors.append(f"riga {i} ({r['account']}): {col} mancante (fase 1)")
+        groups = {}
+        for col, key, _, ref, _ in cfg["groups"]:
+            names = {t.lower(): t for t in (value(st, n, key) or [])}
+            for f in ref:                  # gli alias del catalogo valgono per i gruppi con quel nome
+                if f["name"].lower() in names:
+                    for al in f.get("aliases", []):
+                        names.setdefault(al.lower(), names[f["name"].lower()])
+            groups[col] = names
+        if not errors and not all(groups.values()):
+            if not any((r.get(g[0]) or "").strip() for r in rows for g in cfg["groups"]):
+                phase1_done(st, n, rows, cfg)
+                return
+            for i, r in enumerate(rows, 2):
+                for g in cfg["groups"]:
+                    if not (r.get(g[0]) or "").strip():
+                        errors.append(f"riga {i} ({r['account']}): {g[0]} mancante nella proposta")
+                if (r.get("off_topic") or "").strip() not in ("0", "1"):
+                    errors.append(f"riga {i} ({r['account']}): off_topic deve essere 0 o 1")
+            if not errors:
+                proposal_report(st, n, rows, cfg)
+                return
+            print(f"{len(errors)} problemi nella proposta in {s['file']}:")
+            for e in errors[:30]:
+                print(f"  - {e}")
+            sys.exit("Correggi il file e rilancia  run.py check " + n)
+        new = []
+        if not errors:
+            for col, names in groups.items():
+                approved = ", ".join(sorted(set(names.values())))
+                new += check_label(rows, col, names, "altro:", errors, f"i gruppi approvati ({approved})")
+        for i, r in enumerate(rows, 2):
             if (r.get("off_topic") or "").strip() not in ("0", "1"):
                 errors.append(f"riga {i} ({r['account']}): off_topic deve essere 0 o 1")
         if not errors:
-            with open(path, "w", encoding="utf-8", newline="") as fh:
-                w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()), delimiter="\t", lineterminator="\n")
-                w.writeheader()
-                w.writerows(rows)
-            result = [f"{len(rows)} ganci classificati, fuori tema {sum(r['off_topic'].strip() == '1' for r in rows)}"
-                      + (f", formule nuove: {', '.join(sorted(set(new)))}" if new else "")]
+            write_tsv(path, list(rows[0].keys()), rows)
+            offn = sum(r["off_topic"].strip() == "1" for r in rows)
+            count = lambda col: sorted({r[col] for r in rows}, key=lambda v: -sum(x[col] == v for x in rows))
+            top = lambda col: ", ".join(f"{v} {sum(x[col] == v for x in rows)}" for v in count(col)[:4])
+            result = [f"{len(rows)} {cfg['what']}, fuori tema {offn}. "
+                      + ". ".join(f"{g[0]}: {top(g[0])}" for g in cfg["groups"])]
+            if new:
+                result[0] += f". Altro: {', '.join(sorted(set(new)))}"
     if errors:
         print(f"{len(errors)} problemi in {s['file']}:")
         for e in errors[:30]:
@@ -603,7 +693,101 @@ def cmd_check(a):
     invalidate_after(st, n)
     log(st, n, "file controllato")
     save(st)
-    print(f"{s['file']} valido. {result[0]}\nProssimo:  run.py ask {int(n) + 1}")
+    print(f"{s['file']} valido. {result[0]}")
+    if n == "5":
+        group_ranking(st, path)
+    print(f"Prossimo:  run.py ask {int(n) + 1}")
+
+
+def group_ranking(st, path):
+    """Dopo il passo 5: un ranking per ogni gruppo (ganci, temi, formati) per multiplo, con le soglie del passo 6.
+    Le combinazioni e il ranking aggregato restano al passo 6."""
+    args = [sys.executable, os.path.join(HERE, "rank.py"), "--out", st["_data"], "--classify", path,
+            "--drop-off-topic", "--view", "groups"]
+    for k in ("min_count", "min_ratio", "min_channels"):
+        args += [f"--{k.replace('_', '-')}", str(value(st, "6", k))]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    out = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", env=env)
+    print(out.stdout.rstrip() or out.stderr.rstrip())
+
+
+def two_phase(n):
+    """Passi di giudizio in due fasi: descrizione libera, poi gruppi approvati dall'utente.
+    groups: (colonna, chiave della risposta, quanti gruppi proporre, catalogo di riferimento, nome del catalogo)."""
+    return {
+        "5": {"describe": ["descr_gancio", "descr_tema", "descr_formato"], "what": "video",
+              "groups": [("formula", "formulas", "8-15", CATALOG, "formule"), ("tema", "themes", "8-12", [], ""),
+                         ("formato", "formats", "5-8", FORMATS, "formati")]},
+    }[n]
+
+
+def phase1_done(st, n, rows, cfg):
+    """Descrizioni complete, gruppi non ancora approvati: il passo resta aperto."""
+    if not any("fase 1 completa" in e for e in step_state(st, n)["history"]):
+        log(st, n, "fase 1 completa: descrizioni libere")
+        save(st)
+    prev = previous_choices(st, n)
+    distinct = ", ".join(f"{len({r[c].strip().lower() for r in rows})} descrizioni diverse in {c}"
+                         for c in cfg["describe"])
+    print(f"Fase 1 completa: {len(rows)} {cfg['what']} descritti; {distinct}.")
+    sizes = ", ".join(f"{rng} per {col}" for col, _, rng, _, _ in cfg["groups"])
+    cols = ", ".join(g[0] for g in cfg["groups"])
+    print(f"FASE 2: leggi {', '.join(cfg['describe'])}, raggruppa ({sizes}) e scrivi la PROPOSTA in {cols}: "
+          f"un nome di gruppo per riga. Poi run.py check {n}: stampa la proposta con le verifiche da mostrare "
+          f"all'utente. Non conta finche l'utente non approva.")
+    pv = [f"{key}: {show(prev[key])}" for _, key, _, _, _ in cfg["groups"] if prev.get(key)]
+    if pv:
+        print("  Gruppi del giro precedente (riusa il nome quando il gruppo corrisponde): " + "; ".join(pv))
+    for col, _, _, ref, refname in cfg["groups"]:
+        if ref:
+            print(f"  Nomi di riferimento per {col} (run.py catalog {refname}): " + ", ".join(f["name"] for f in ref))
+    print(f"Prossimo:  compila {cols} con la proposta -> run.py check {n}")
+
+
+def proposal_report(st, n, rows, cfg):
+    """Gruppi proposti nel file ma non ancora approvati: conteggi, un esempio, le verifiche da porre all'utente
+    (uguali in ogni settore) e il comando per approvarli. Il passo resta aperto."""
+    if not any("proposta di gruppi" in e for e in step_state(st, n)["history"]):
+        log(st, n, "proposta di gruppi scritta, da approvare")
+        save(st)
+    what = cfg["what"]
+    inn = [r for r in rows if r["off_topic"].strip() != "1"]
+    print(f"PROPOSTA DI GRUPPI, non ancora approvata: {len(rows)} {what}, {len(inn)} nel tema "
+          f"(i conteggi sono sui {what} nel tema, gli stessi del ranking).")
+    checks, approve = [], []
+    for (col, key, rng, _, _), dcol in zip(cfg["groups"], cfg["describe"]):
+        lo, hi = (int(x) for x in rng.split("-"))
+        size = lambda g: sum(r[col].strip() == g for r in inn)
+        groups = sorted({r[col].strip() for r in rows}, key=lambda g: (-size(g), g.lower()))
+        approve.append(f'{key}="{"; ".join(groups)}"')
+        print(f"\n{col}: {len(groups)} gruppi (consigliati {rng})")
+        for g in groups:
+            ex = next((r for r in inn if r[col].strip() == g), None) or next(r for r in rows if r[col].strip() == g)
+            print(f"  {size(g):>4}  {g[:34]:<34} es. n{ex['n']}: {ex[dcol].strip()[:60]}")
+            share = size(g) / len(inn) if inn else 0
+            if share > 0.15:
+                checks.append(f"{col}: '{g}' ha {size(g)} {what} ({share:.0%}): troppo largo, dividerlo?")
+            elif size(g) < 3:
+                checks.append(f"{col}: '{g}' ha {size(g)} {what}: unirlo a un altro, o nel ranking restera 'pochi dati'")
+        if not lo <= len(groups) <= hi:
+            checks.append(f"{col}: {len(groups)} gruppi, fuori dal consigliato {rng}: "
+                          + ("unirne qualcuno?" if len(groups) > hi else "dividerne qualcuno?"))
+    off = [r["n"] for r in rows if r["off_topic"].strip() == "1"]
+    if off:
+        checks.append(f"fuori tema: {len(off)} {what} (n {', '.join(off)}), esclusi dal ranking: confermare")
+    doubt = [r["n"] for r in rows if r["off_topic"].strip() != "1" and "tema dubbio" in (r.get("note") or "").lower()]
+    if doubt:
+        checks.append(f"tema dubbio: {len(doubt)} {what} (n {', '.join(doubt)}) tenuti in tema: confermare o "
+                      f"segnarli fuori tema")
+    unsure = [r["n"] for r in rows if "incerto" in (r.get("note") or "").lower()]
+    if unsure:
+        checks.append(f"incerti: {len(unsure)} {what} (n {', '.join(unsure)}): controllare con l'utente")
+    print("\nVERIFICHE DA MOSTRARE ALL'UTENTE" + ("" if checks else ": nessuna"))
+    for c in checks:
+        print(f"  - {c}")
+    print(f"\nMostra proposta e verifiche, correggi il file con l'utente e rilancia check {n}. Dopo il suo ok:")
+    print(f"  run.py set {n} " + " ".join(approve))
+    print(f"  poi run.py check {n}")
 
 
 def cmd_note(a):
@@ -622,6 +806,23 @@ def cmd_done(a):
         sys.exit(f"Il passo {n} si chiude con exec o check, non con done.")
     if missing(st, n):
         sys.exit(f"Mancano risposte obbligatorie: {', '.join(missing(st, n))}")
+    if STEPS[n].get("file") and not os.path.exists(os.path.join(st["_data"], STEPS[n]["file"])):
+        sys.exit(f"Manca {STEPS[n]['file']} nella cartella del giro: scrivilo prima di chiudere il passo.")
+    share = STEPS[n].get("share_file")
+    if share:
+        sp = os.path.join(st["_data"], share)
+        if not os.path.exists(sp):
+            sys.exit(f"Manca {share}: la versione da incollare su WhatsApp (vedi 'Come farlo' in run.py ask {n}).")
+        with open(sp, encoding="utf-8") as fh:
+            problems = whatsapp_problems(fh.read())
+        for f, start in ((STEPS[n]["file"], r"\|\s*(\d+)\s*\|"), (share, r"(\d+)\.\s+\*")):
+            with open(os.path.join(st["_data"], f), encoding="utf-8") as fh:
+                problems += idea_examples(f, fh.read(), start)
+        if problems:
+            print(f"{len(problems)} problemi in {share}:")
+            for p in problems[:20]:
+                print(f"  - {p}")
+            sys.exit("Correggi il file e rilancia  run.py done " + n)
     ss = step_state(st, n)
     ss["status"] = "done"
     if a.note:
@@ -629,6 +830,44 @@ def cmd_done(a):
     log(st, n, "chiuso")
     save(st)
     print(f"Passo {n} chiuso.")
+
+
+NO_EXAMPLE = "nessun esempio nel campione"
+
+
+def idea_examples(name, text, start):
+    """Ogni idea (riga di tabella '| N |' nel md, blocco 'N. *' nel txt) ha un link di esempio oppure dice
+    esplicitamente che nel campione non c'e: un'idea senza base non deve sembrare provata."""
+    ideas, cur = {}, None
+    for line in text.splitlines():
+        m = re.match(start, line.strip())
+        if m:
+            cur = int(m.group(1))
+            ideas[cur] = line
+        elif cur is not None and start.startswith("(") and line.strip():
+            ideas[cur] += "\n" + line          # nel txt l'idea continua fino alla riga vuota
+        elif not line.strip():
+            cur = None
+    if not ideas:
+        return [f"{name}: nessuna idea trovata (righe '| N |' nel md, blocchi 'N. *titolo*' nel txt)"]
+    return [f"{name}: idea {k} senza link di esempio e senza '{NO_EXAMPLE}'" for k, v in sorted(ideas.items())
+            if "youtube.com/" not in v and NO_EXAMPLE not in v.lower()]
+
+
+def whatsapp_problems(text):
+    """Cose che WhatsApp non formatta: tabelle, titoli markdown, **grassetto**, link markdown."""
+    out = []
+    for i, line in enumerate(text.splitlines(), 1):
+        t = line.strip()
+        if t.startswith("|"):
+            out.append(f"riga {i}: tabella (WhatsApp non le formatta): usa un blocco di righe per voce")
+        elif t.startswith("#"):
+            out.append(f"riga {i}: titolo con # : usa *TITOLO* in grassetto")
+        if "**" in t or "__" in t:
+            out.append(f"riga {i}: doppio * o _ : WhatsApp usa *grassetto* e _corsivo_ singoli")
+        if "](" in t:
+            out.append(f"riga {i}: link markdown [testo](url): scrivi l'indirizzo per intero")
+    return out
 
 
 def cmd_reset(a):
@@ -642,10 +881,17 @@ def cmd_reset(a):
 
 
 def cmd_catalog(a):
-    for f in CATALOG:
-        al = f" (anche: {', '.join(f['aliases'])})" if f.get("aliases") else ""
-        print(f"- {f['name']}{al}: {f['shape']}. Es. \"{f['example']}\""
-              + (f". Da non confondere con: {f['not_to_confuse']}" if f.get("not_to_confuse") else ""))
+    if a.what in ("formule", "tutto"):
+        print("FORMULE DI GANCIO (nomi di riferimento per la colonna formula)")
+        for f in CATALOG:
+            al = f" (anche: {', '.join(f['aliases'])})" if f.get("aliases") else ""
+            print(f"- {f['name']}{al}: {f['shape']}. Es. \"{f['example']}\""
+                  + (f". Da non confondere con: {f['not_to_confuse']}" if f.get("not_to_confuse") else ""))
+    if a.what in ("formati", "tutto"):
+        print(("\n" if a.what == "tutto" else "") + "FORMATI (nomi di riferimento per la colonna formato)")
+        for f in FORMATS:
+            al = f" (anche: {', '.join(f['aliases'])})" if f.get("aliases") else ""
+            print(f"- {f['name']}{al}: {f['shape']}. Indizio: {f['cue']}")
 
 
 def main():
@@ -680,6 +926,7 @@ def main():
     add("done", cmd_done, True).add_argument("--note")
     add("reset", cmd_reset, True)
     p = sub.add_parser("catalog")
+    p.add_argument("what", nargs="?", choices=["formule", "formati", "tutto"], default="tutto")
     p.set_defaults(fn=cmd_catalog)
     a = ap.parse_args()
     a.fn(a)

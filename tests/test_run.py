@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -107,17 +108,21 @@ class TestHelpers(unittest.TestCase):
         ids = sorted(int(k) for k in runpy_mod.STEPS)
         self.assertEqual(ids, list(range(len(ids))))
         for s in runpy_mod.STEPS.values():
-            if s["kind"] == "auto":
+            if s.get("script"):
                 self.assertTrue(os.path.exists(os.path.join(SKILL, s["script"])), s["name"])
-                keys = {q["key"] for q in s["questions"]} | {"data", "lang"}
+                keys = {q["key"] for q in s["questions"]} | {"data", "lang", "sector", "date"}
                 for spec in s["commands"]:
+                    if isinstance(spec, dict):
+                        self.assertIn(spec["if"].split("=")[0], keys)
+                        spec = spec["args"]
                     for _, tmpl in spec:
                         for name in re.findall(r"\{(\w+)\}", tmpl):
                             self.assertIn(name, keys, f"passo {s['id']}: {{{name}}} non e una domanda")
             if s["kind"] == "judgement":
                 self.assertTrue(s.get("file") and s.get("fill"))
-        names = [f["name"].lower() for f in runpy_mod.CATALOG]
-        self.assertEqual(len(names), len(set(names)))
+        for cat in (runpy_mod.CATALOG, runpy_mod.FORMATS):
+            names = [f["name"].lower() for f in cat] + [al.lower() for f in cat for al in f.get("aliases", [])]
+            self.assertEqual(len(names), len(set(names)))
 
 
 class TestProcedure(Base):
@@ -173,7 +178,7 @@ class TestProcedure(Base):
         self.run_cmd("note", "6", "risultato di prova")
         with open(os.path.join(self.data(), "run.md"), encoding="utf-8") as fh:
             md = fh.read()
-        self.assertIn("## 6 Risultati", md)
+        self.assertIn("## 6 Ranking", md)
         self.assertIn("risultato di prova", md)
 
 
@@ -182,8 +187,9 @@ class TestSelection(Base):
         self.init()
         self.force({0: "done", 1: "done"})
         chans = [{"channel_id": f"UC{i}", "handle": f"@c{i}", "channel": f"Canale {i}", "subs": 1000 * i,
-                  "hits": 5 - i, "best_views": 100, "source": "hashtag+seed" if i == 0 else "hashtag",
-                  "langs": {"it": 3}} for i in range(4)]
+                  "hits": 1 if i == 3 else 5 - i, "best_views": 100,
+                  "source": "hashtag+seed" if i == 0 else "hashtag", "langs": {"it": 3}, "tags": ["dieta"],
+                  "recent": ["Titolo a", "Titolo b"]} for i in range(4)]
         with open(os.path.join(self.data(), "channels.json"), "w", encoding="utf-8") as fh:
             json.dump(chans, fh)
         self.assertIn("prima summary", self.run_cmd("check", "2", ok=False))
@@ -193,94 +199,227 @@ class TestSelection(Base):
         rows = read_tsv(path)
         self.assertEqual(rows[0]["decision"], "keep")          # i semi partono tenuti
         self.assertEqual(rows[0]["lingua"], "it")
+        self.assertEqual((rows[0]["tags"], rows[0]["titoli_recenti"]), ("dieta", "Titolo a / Titolo b"))
+        self.assertEqual(rows[3]["avviso"], "una sola comparsa, da confermare")
+        self.assertEqual(rows[2]["avviso"], "")
         out = self.run_cmd("check", "2", ok=False)
         self.assertIn("group deve essere", out)
         self.assertIn("decision deve essere", out)
         rows[0]["group"] = "direct"
         rows[1].update(decision="keep", group="adjacent")
         rows[2].update(decision="drop")
-        rows[3].update(decision="drop", reason="altra lingua")
+        rows[3].update(decision="keep", group="direct")
         write_tsv(path, list(rows[0].keys()), rows)
         self.assertIn("manca reason", self.run_cmd("check", "2", ok=False))
         rows[2]["reason"] = "TV"
         write_tsv(path, list(rows[0].keys()), rows)
-        self.assertIn("tenuti 2", self.run_cmd("check", "2"))
+        out = self.run_cmd("check", "2")
+        self.assertIn("tenuti 3", out)
+        self.assertIn("da confermare con l'utente guardando i titoli: @c3", out)
         with open(os.path.join(self.data(), "keep.txt"), encoding="utf-8") as fh:
             ids = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
-        self.assertEqual(ids, ["UC0", "UC1"])
+        self.assertEqual(ids, ["UC0", "UC1", "UC3"])
         # rigenerando il file le decisioni prese restano
         self.run_cmd("confirm", "2")
         self.assertIn("4 conservano", self.run_cmd("exec", "2"))
-        self.assertEqual(read_tsv(path)[3]["reason"], "altra lingua")
+        self.assertEqual(read_tsv(path)[2]["reason"], "TV")
 
 
-class TestFormulasAndRank(Base):
+class TestClassifyAndRank(Base):
+    GROUPS = ("formulas=Errore,Storia,Spiegazione / lezione,Domanda", "themes=Colazione,Ricette,Glicemia",
+              "formats=Parlato in camera,Voce fuori campo,Testo a schermo")
+
     def prepare(self):
         self.init()
         self.force({k: "done" for k in range(5)})
         write_tsv(os.path.join(self.data(), "captured.tsv"), CAPTURED_COLS, fake_captured())
+        self.run_cmd("set", "5", "thumbnails=no")
+        self.assertNotIn("Comando:", self.run_cmd("summary", "5"))      # senza anteprime nessun comando
         self.run_cmd("confirm", "5")
         self.run_cmd("exec", "5")
-        return os.path.join(self.data(), "formulas.tsv")
+        return os.path.join(self.data(), "classify.tsv")
 
-    def fill(self, path, rows):
-        """Migliori: 5 Errore su 5 canali, poi Storia. Peggiori: 5 Spiegazione su 5 canali, poi Domanda."""
+    def describe(self, path, rows):
+        """Fase 1: descrizioni libere."""
         for i, r in enumerate(rows):
-            if r["group"] == "top":
-                r["formula"] = "Errore" if i < 5 else "Storia"
-            else:
-                r["formula"] = "Spiegazione / lezione" if i < 15 else "domanda si/no"
+            r["descr_gancio"] = f"forma {i % 4}"
+            r["descr_tema"] = ("colazione salata" if i % 2 else "colazione dolce") if i < 10 else (
+                "indice glicemico" if i >= 20 else "dolce light")
+            r["descr_formato"] = "lei in camera" if i < 10 else ("slide di testo" if i >= 20 else "voce su cibo")
             r["off_topic"] = "0"
         write_tsv(path, list(rows[0].keys()), rows)
 
-    def test_formulas_check_and_verdicts(self):
-        path = self.prepare()
-        rows = read_tsv(path)
-        self.assertEqual(len(rows), 20)
-        self.assertEqual([r["group"] for r in rows].count("top"), 10)
-        self.assertEqual(rows[0]["id"], "vid00")
-        self.fill(path, rows)
-        rows = read_tsv(path)
-        rows[0]["formula"] = "Inventata"
-        rows[1]["formula"] = "nuova: Prova"
-        rows[2]["off_topic"] = "forse"
+    def group(self, path, rows):
+        """Fase 2: migliori = Errore/Storia, colazione in camera; peggiori = Spiegazione/Domanda, glicemia a testo.
+        Maiuscole a caso e un alias del catalogo per provare la normalizzazione."""
+        for i, r in enumerate(rows):
+            if i < 10:
+                r["formula"], r["tema"], r["formato"] = ("Errore" if i < 5 else "Storia"), "colazione", "parlato in camera"
+            elif i < 20:
+                r["formula"], r["tema"], r["formato"] = "Domanda", "Ricette", "voce fuori campo"
+            else:
+                r["formula"] = "Spiegazione / lezione" if i < 25 else "domanda si/no"
+                r["tema"], r["formato"] = "GLICEMIA", "Testo a schermo"
         write_tsv(path, list(rows[0].keys()), rows)
-        out = self.run_cmd("check", "5", ok=False)
-        self.assertIn("non e nel catalogo", out)
-        self.assertIn("senza definizione", out)
-        self.assertIn("off_topic deve essere 0 o 1", out)
-        self.fill(path, rows)
-        self.run_cmd("check", "5")
-        self.assertEqual(read_tsv(path)[19]["formula"], "Domanda")   # alias normalizzato
-        self.run_cmd("confirm", "6")
-        out = self.run_cmd("exec", "6")
-        verdict = {line.split()[0]: line for line in out.splitlines() if "RICORRE" in line or "distingue" in line}
-        self.assertIn("RICORRE NEI MIGLIORI", verdict["Errore"])
-        self.assertIn("RICORRE NEI PEGGIORI", verdict["Spiegazione"])
-        self.assertIn("RICORRE NEI PEGGIORI", verdict["Domanda"])
-        self.assertTrue(any("emoji nel titolo" in line and "100%" in line for line in out.splitlines()), out)
-        self.assertTrue(os.path.exists(os.path.join(self.data(), "swipe.md")))
-        # rigenerando formulas.tsv la classificazione resta
-        self.run_cmd("confirm", "5")
-        self.assertIn("20 conservano", self.run_cmd("exec", "5"))
-        self.run_cmd("confirm", "5")
-        self.assertNotIn("conservano", self.run_cmd("exec", "5", "--force"))
 
-    def test_off_topic_is_dropped(self):
+    def classified(self, off_first=0):
         path = self.prepare()
+        self.describe(path, read_tsv(path))
+        self.run_cmd("check", "5")
+        self.run_cmd("set", "5", *self.GROUPS)
         rows = read_tsv(path)
-        self.fill(path, rows)
+        self.group(path, rows)
         rows = read_tsv(path)
-        for r in rows[:5]:
+        for r in rows[:off_first]:
             r["off_topic"] = "1"
         write_tsv(path, list(rows[0].keys()), rows)
         self.run_cmd("check", "5")
         self.run_cmd("confirm", "6")
-        out = self.run_cmd("exec", "6")
-        first = out[out.index("FORMULE"):]
-        first = first[:first.index("Le formule sono")]
-        self.assertNotIn("Errore", first)        # i 5 Errore erano fuori tema
-        self.assertIn("migliori 5 vs peggiori 10", first)
+        return path, self.run_cmd("exec", "6")
+
+    def test_thumbnail_command_and_later_questions(self):
+        self.init()
+        self.run_cmd("set", "5", "thumbnails=si")
+        self.assertIn("thumbs.py --out", self.run_cmd("summary", "5"))
+        self.assertEqual(self.run_cmd("ask", "5").count("NON chiederlo ora"), 3)
+
+    def test_describe_then_group(self):
+        path = self.prepare()
+        rows = read_tsv(path)
+        self.assertEqual(len(rows), 30)
+        self.assertEqual((rows[0]["n"], rows[0]["id"], rows[0]["voce"], rows[0]["group"]), ("1", "vid00", "si", "top"))
+        self.assertEqual([r["group"] for r in rows].count("mid"), 10)
+        self.assertIn("descr_gancio mancante", self.run_cmd("check", "5", ok=False))
+        # fase 1: descrizioni complete, gruppi non ancora decisi -> il passo resta aperto
+        self.describe(path, rows)
+        out = self.run_cmd("check", "5")
+        self.assertIn("Fase 1 completa: 30 video descritti", out)
+        self.assertIn("4 descrizioni diverse in descr_tema", out)
+        self.assertIn("file da compilare", self.run_cmd("status"))
+        # fase 2: gruppi approvati; set non riapre il passo
+        self.assertIn("resta da compilare", self.run_cmd("set", "5", *self.GROUPS))
+        self.assertIn("formula mancante", self.run_cmd("check", "5", ok=False))
+        rows = read_tsv(path)
+        self.group(path, rows)
+        rows = read_tsv(path)
+        rows[0]["tema"] = "Sport"
+        rows[1]["formula"] = "altro: sfida"
+        rows[2]["formato"] = "Danza"
+        rows[3]["off_topic"] = "forse"
+        write_tsv(path, list(rows[0].keys()), rows)
+        out = self.run_cmd("check", "5", ok=False)
+        self.assertIn("non e tra i gruppi approvati", out)
+        self.assertIn("senza spiegazione", out)
+        self.assertIn("off_topic deve essere 0 o 1", out)
+        self.group(path, rows)
+        rows[3]["off_topic"] = "0"
+        write_tsv(path, list(rows[0].keys()), rows)
+        out = self.run_cmd("check", "5")
+        self.assertIn("Ricette 10", out)
+        # a fine passo: ranking per gruppo, senza combinazioni
+        self.assertIn("RANKING PER GRUPPO", out)
+        ganci = out[out.index("GANCI"):out.index("TEMI")]
+        self.assertLess(ganci.index("Errore"), ganci.index("Spiegazione / lezione"))
+        self.assertNotIn("COMBINAZIONI", out)
+        self.assertNotIn("RANKING AGGREGATO", out)
+        rows = read_tsv(path)
+        self.assertEqual((rows[0]["tema"], rows[0]["formato"]), ("Colazione", "Parlato in camera"))
+        self.assertEqual((rows[29]["tema"], rows[29]["formula"]), ("Glicemia", "Domanda"))   # alias normalizzato
+        self.assertEqual(rows[0]["descr_tema"], "colazione dolce")                          # la descrizione resta
+        self.run_cmd("confirm", "5")
+        self.assertIn("30 conservano", self.run_cmd("exec", "5"))
+        self.run_cmd("confirm", "5")
+        self.assertNotIn("conservano", self.run_cmd("exec", "5", "--force"))
+
+    def test_proposal_checks_then_approve(self):
+        path = self.prepare()
+        self.describe(path, read_tsv(path))
+        self.run_cmd("check", "5")
+        rows = read_tsv(path)
+        self.group(path, rows)                       # proposta scritta nel file, nessun set
+        rows = read_tsv(path)
+        rows[3]["note"] = "incerto: anteprima scura"
+        rows[4]["off_topic"] = "1"
+        rows[6]["note"] = "tema dubbio: scenetta di coppia"
+        rows[5]["formato"] = "Testo, infografiche e animazioni"     # nome con virgola
+        write_tsv(path, list(rows[0].keys()), rows)
+        out = self.run_cmd("check", "5")
+        for part in ("PROPOSTA DI GRUPPI, non ancora approvata", "VERIFICHE DA MOSTRARE ALL'UTENTE",
+                     "fuori dal consigliato 8-15", "troppo largo, dividerlo?", "unirlo a un altro",
+                     "fuori tema: 1 video (n 5)", "incerti: 1 video (n 4)", "tema dubbio: 1 video (n 7)"):
+            self.assertIn(part, out)
+        self.assertIn("file da compilare", self.run_cmd("status"))   # la proposta non chiude il passo
+        cmd = next(line for line in out.splitlines() if line.strip().startswith("run.py set 5"))
+        self.run_cmd(*shlex.split(cmd.strip())[1:])                   # il comando stampato funziona cosi com'e
+        out = self.run_cmd("check", "5")
+        self.assertIn("RANKING PER GRUPPO", out)
+        self.assertIn("Testo, infografiche e animazioni", out)
+
+    def test_ranking_and_report(self):
+        _, out = self.classified()
+        first = out.split("CAMPIONE")[1]
+        verdict = {line.strip().split("  ")[0]: line for line in first.splitlines() if "RICORRE" in line}
+        for name, v in (("Errore", "MIGLIORI"), ("Storia", "MIGLIORI"), ("Spiegazione / lezione", "PEGGIORI"),
+                        ("Domanda", "PEGGIORI"), ("Colazione", "MIGLIORI"), ("Glicemia", "PEGGIORI"),
+                        ("Parlato in camera", "MIGLIORI"), ("Testo a schermo", "PEGGIORI")):
+            self.assertIn(f"RICORRE NEI {v}", verdict[name], name)
+        self.assertIn("Colazione + Parlato in camera", first)
+        self.assertIn("Errore + Colazione", first)
+        self.assertTrue(any("emoji nel titolo" in line and "100%" in line for line in first.splitlines()), first)
+        agg = first[first.index("RANKING AGGREGATO"):].splitlines()[1]
+        self.assertIn("+ Colazione + Parlato in camera", agg)            # la combinazione migliore e in cima
+        self.assertTrue(agg.split("+")[0].strip().split("  ")[-1] in ("Errore", "Storia"), agg)
+        with open(os.path.join(self.data(), "06-report.md"), encoding="utf-8") as fh:
+            report = fh.read()
+        for part in ("# Rapporto test 2026-12-01", "## Con quale gancio", "## Di cosa parlano", "## Come sono fatti",
+                     "## Combinazioni tema + formato", "## Combinazioni formula + tema", "## Ranking aggregato", "multiplo tipico", "## Limiti",
+                     "vid00"):
+            self.assertIn(part, report)
+        with open(os.path.join(self.data(), "06-swipe.md"), encoding="utf-8") as fh:
+            self.assertIn("formula: Errore  |  tema: Colazione  |  formato: Parlato in camera", fh.read())
+
+    def test_off_topic_is_dropped(self):
+        _, out = self.classified(off_first=5)
+        first = out.split("CAMPIONE")[1]
+        self.assertIn("tutti 25, terzo migliore 5 vs terzo peggiore 10, fuori tema esclusi", first)
+        gancio = first[first.index("GANCI"):first.index("TEMI")]
+        self.assertNotIn("Errore", gancio)          # i 5 Errore erano fuori tema
+        second = out.split("CAMPIONE")[2]
+        self.assertIn("Errore", second)              # la seconda esecuzione li include
+
+    def test_previous_groups_are_proposed(self):
+        self.init(date="2026-11-01")
+        self.run_cmd("set", "5", *self.GROUPS, "--data", self.data(date="2026-11-01"))
+        self.init(date="2026-12-01")
+        out = self.run_cmd("ask", "5", "--data", self.data())
+        self.assertIn("giro precedente: Colazione, Ricette, Glicemia", out)
+
+
+class TestIdeas(Base):
+    def test_ideas_file_required(self):
+        self.init()
+        self.force({k: "done" for k in range(7)})
+        self.assertIn("Come farlo", self.run_cmd("ask", "7"))
+        self.assertIn("Mancano risposte obbligatorie", self.run_cmd("done", "7", ok=False))
+        self.run_cmd("set", "7", "profile=nutrizionista", "camera=solo voce", "per_week=3")
+        self.assertIn("Manca 07-ideas.md", self.run_cmd("done", "7", ok=False))
+        with open(os.path.join(self.data(), "07-ideas.md"), "w", encoding="utf-8") as fh:
+            fh.write("# Idee\n| 1 | Pizza | [9x](https://www.youtube.com/shorts/abc) |\n")
+        self.assertIn("Manca 07-ideas-whatsapp.txt", self.run_cmd("done", "7", ok=False))
+        wa = os.path.join(self.data(), "07-ideas-whatsapp.txt")
+        with open(wa, "w", encoding="utf-8") as fh:
+            fh.write("## Idee\n| a | b |\n**forte**\n")
+        out = self.run_cmd("done", "7", ok=False)
+        for part in ("titolo con #", "tabella", "doppio * o _", "nessuna idea trovata"):
+            self.assertIn(part, out)
+        with open(wa, "w", encoding="utf-8") as fh:
+            fh.write("*IDEE*\n1. *Pizza di ceci*\n\"La pizza che...\"\n_mostrata e assaggiata_\nEsempio: https://www.youtube.com/shorts/abc\n\n"
+                     "2. *Spuntini*\n\"I tre spuntini...\"\n")
+        self.assertIn("idea 2 senza link di esempio", self.run_cmd("done", "7", ok=False))
+        with open(wa, "a", encoding="utf-8") as fh:
+            fh.write("Nessun esempio nel campione\n")
+        self.assertIn("Passo 7 chiuso", self.run_cmd("done", "7", "--note", "10 idee"))
+        self.assertIn("giro completo", self.run_cmd("status"))
 
 
 if __name__ == "__main__":
