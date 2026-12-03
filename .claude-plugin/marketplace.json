@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "shorts-viral-skill",
+  "description": "Shorts research skill for Claude Code",
+  "owner": { "name": "hfold" },
+  "plugins": [
+    {
+      "name": "shorts-viral",
+      "description": "Find the YouTube Shorts that work in a niche, ranked by multiple over each channel's own median, with the spoken hook from auto-captions.",
+      "source": "./",
+      "category": "productivity",
+      "homepage": "https://github.com/hfold/shorts-viral-skill"
+    }
+  ]
+}

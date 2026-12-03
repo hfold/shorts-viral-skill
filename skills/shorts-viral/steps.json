@@ -1,0 +1,106 @@
+{
+ "about": "Definizione dei passi di shorts-viral: cosa fa ogni passo, le domande esatte da fare all'utente, i valori predefiniti, il comando. Letto da run.py: non serve leggerlo a mano.",
+ "steps": [
+  {
+   "id": 0, "name": "Setup", "kind": "manual",
+   "explain": "Definisce lingua, obiettivo, dimensione dell'utente e i nomi di partenza. I nomi che l'utente conosce gia sono la fonte migliore: la ricerca per parole chiave perde i creator che scrivono titoli-gancio invece di titoli con parole chiave.",
+   "questions": [
+    {"key": "lang", "text": "In che lingua sono i contenuti del settore?", "type": "text", "default": "it", "required": true},
+    {"key": "goal", "text": "Obiettivo della ricerca?", "type": "choice", "options": ["concorrenti", "format", "entrambi"], "default": "entrambi", "required": true,
+     "help": "concorrenti = altri professionisti come l'utente; format = idee da prendere ovunque, anche fuori settore; entrambi"},
+    {"key": "user_size", "text": "Quanti iscritti o follower ha l'account dell'utente?", "type": "int", "required": false,
+     "help": "Serve a preferire canali entro circa 10 volte la sua dimensione: un format che funziona a 1 milione spesso funziona perche e a 1 milione."},
+    {"key": "seeds", "text": "Creator o canali che conosci gia (@handle, URL o ID), separati da virgola", "type": "list", "required": false}
+   ],
+   "estimate": "istantaneo",
+   "report": "Riepiloga le scelte e ricorda che i nomi noti sono la fonte migliore."
+  },
+  {
+   "id": 1, "name": "Fonti", "kind": "auto", "background": true,
+   "explain": "Trova i canali del settore da tre fonti: le pagine hashtag degli Shorts (trovano chi e bravo con gli Shorts), le ricerche per parole chiave (trovano i professionisti diretti, costano una richiesta ciascuna) e i canali seme (i nomi dell'utente).",
+   "questions": [
+    {"key": "hashtags", "text": "Hashtag da usare (8-10, senza #)", "type": "list", "generate": true, "required": true,
+     "help": "Proponili per il settore e la lingua mescolando professione, temi e format. Avvisa che quelli generici sono internazionali e portano canali in altre lingue."},
+    {"key": "queries", "text": "Ricerche per parole chiave (3-5)", "type": "list", "generate": true, "required": false,
+     "help": "Proponile se l'obiettivo include i concorrenti: i nomi della professione. Nel giro di prova (nutrizione) gli hashtag hanno trovato 41 dei 50 Shorts migliori, ma le parole chiave hanno aggiunto 16 canali di professionisti che gli hashtag non trovavano."},
+    {"key": "resolve", "text": "Quanti Shorts aprire per hashtag per ricavarne il canale?", "type": "choice", "options": ["10", "20"], "default": "20",
+     "help": "10 = circa meta del tempo, trova meno canali"},
+    {"key": "per_tag", "text": "Shorts letti per hashtag", "type": "int", "default": 60}
+   ],
+   "estimate": "circa 2 minuti per hashtag con 20, circa 1 con 10; parole chiave e semi pochi secondi",
+   "script": "discover.py",
+   "commands": [[["--hashtags", "{hashtags}"], ["--queries", "{queries}"], ["--seeds", "{data}/seeds.txt"], ["--resolve", "{resolve}"], ["--per-tag", "{per_tag}"], ["--lang", "{lang}"], ["--out", "{data}"]]],
+   "report": "Canali trovati per fonte e le prime righe della tabella. La colonna lingua e informativa, non un filtro verificato."
+  },
+  {
+   "id": 2, "name": "Selezione", "kind": "judgement", "file": "keep_candidates.tsv",
+   "explain": "Si decide quali canali tenere. Claude compila il file con decisione, gruppo e motivo per ogni canale; l'utente lo controlla. Il giudizio si basa su nome e tabella, non sull'apertura dei canali: va detto e vanno segnati gli incerti.",
+   "fill": "Per ogni riga: decision = keep o drop. Se keep: group = direct (stesso settore e lingua), adjacent (stesso pubblico, altro settore) o outsized (molto piu grande, solo per il formato). Se drop: reason = altra lingua, TV/giornale, azienda, fuori tema, un solo video... Se incerto scrivilo in reason anche per i keep.",
+   "questions": [],
+   "estimate": "compilazione del file",
+   "report": "Quanti tenuti per gruppo, quanti scartati e perche, quali incerti. Proponi lo snowball: ospiti e collaboratori nei titoli dei migliori come nuovi semi (reset 0 e 1)."
+  },
+  {
+   "id": 3, "name": "Raccolta", "kind": "auto", "background": true,
+   "explain": "Per ogni canale tenuto legge gli ultimi N Shorts con le view, esclude quelli troppo giovani (date dal feed RSS pubblico del canale), calcola la mediana e il multiplo di ogni video.",
+   "questions": [
+    {"key": "n", "text": "Shorts per canale", "type": "int", "default": 40},
+    {"key": "min_age_days", "text": "Escludere gli Shorts piu giovani di quanti giorni?", "type": "float", "default": 1,
+     "help": "Nel giro di prova l'ultimo Short di ogni canale stava in mediana a 0,49x e il multiplo si stabilizzava dal 4-5 piu recente; uno di 2 giorni di un canale grande era ancora a 0,42x. Una soglia piu alta (es. 7) e piu severa."},
+    {"key": "min_shorts", "text": "Minimo di Shorts per tenere un canale", "type": "int", "default": 12}
+   ],
+   "estimate": "circa 5 secondi per canale",
+   "script": "collect.py",
+   "commands": [[["--out", "{data}"], ["--keep", "{data}/keep.txt"], ["--n", "{n}"], ["--min-age-days", "{min_age_days}"], ["--min-shorts", "{min_shorts}"], ["--lang", "{lang}"]]],
+   "report": "Canali raccolti e saltati, giovani esclusi, mediane, quanti sopra 3x e 10x, i primi 15. Segnala i canali che dominano gli outlier e gli outlier estremi (100x+). Chiedi se escludere canali: si fa con reset 2."
+  },
+  {
+   "id": 4, "name": "Ganci", "kind": "auto", "background": true,
+   "explain": "Per ogni canale sceglie i migliori, uno nella media e il peggiore (senza i medi e i deboli non si vede cosa distingue i migliori) e prende il gancio parlato dai sottotitoli automatici di YouTube. Nessun audio viene scaricato.",
+   "questions": [
+    {"key": "top", "text": "Quanti Shorts migliori per canale", "type": "int", "default": 2},
+    {"key": "mid", "text": "Quanti nella media per canale", "type": "int", "default": 1},
+    {"key": "bottom", "text": "Quanti peggiori per canale", "type": "int", "default": 1},
+    {"key": "seconds", "text": "Finestra del gancio in secondi", "type": "float", "default": 3}
+   ],
+   "estimate": "circa 7 secondi per Short",
+   "script": "hooks.py",
+   "commands": [[["--out", "{data}"], ["--top", "{top}"], ["--mid", "{mid}"], ["--bottom", "{bottom}"], ["--seconds", "{seconds}"], ["--lang", "{lang}"]]],
+   "report": "Origine dei ganci: parlato entro la finestra, in ritardo, senza sottotitoli (di solito video senza voce: il titolo sostituisce il testo a schermo), errori."
+  },
+  {
+   "id": 5, "name": "Formule", "kind": "judgement", "file": "formulas.tsv",
+   "explain": "Claude assegna a ogni gancio del terzo migliore e del terzo peggiore una formula del catalogo e segna i fuori tema; l'utente controlla. E un giudizio, non una misura.",
+   "fill": "Per ogni riga: formula = un nome di formulas_catalog.json (vedi run.py catalog); se nessuna va bene, 'nuova: <nome>' con la definizione in note. off_topic = 1 se il video e fuori dal settore, altrimenti 0. Leggi solo le colonne multiple, account, hook, title.",
+   "questions": [],
+   "estimate": "compilazione del file",
+   "report": "Tabella compatta formula per migliori e peggiori, le incertezze e le formule nuove. Chiedi conferma prima del passo 6."
+  },
+  {
+   "id": 6, "name": "Risultati", "kind": "auto",
+   "explain": "Lo script conta ogni formula nei due terzi con soglie fisse (casi, rapporto, canali distinti) e confronta caratteristiche misurate: numero, domanda, avvertimento, 'tu', maiuscolo, emoji, lunghezza del gancio, durata, inizio del parlato.",
+   "questions": [
+    {"key": "min_count", "text": "Casi minimi per un risultato", "type": "int", "default": 4},
+    {"key": "min_ratio", "text": "Quante volte piu frequente dell'altro gruppo", "type": "float", "default": 2},
+    {"key": "min_channels", "text": "Canali distinti minimi", "type": "int", "default": 3}
+   ],
+   "estimate": "istantaneo",
+   "script": "rank.py",
+   "commands": [
+    [["--out", "{data}"], ["--md", "{data}/swipe.md"], ["--formulas", "{data}/formulas.tsv"], ["--drop-off-topic", ""], ["--min-count", "{min_count}"], ["--min-ratio", "{min_ratio}"], ["--min-channels", "{min_channels}"]],
+    [["--out", "{data}"], ["--top", "0"], ["--formulas", "{data}/formulas.tsv"], ["--min-count", "{min_count}"], ["--min-ratio", "{min_ratio}"], ["--min-channels", "{min_channels}"]]
+   ],
+   "report": "Solo: formule che ricorrono nei migliori, nei peggiori, le misure, le indicazioni sotto soglia; affidabilita e limiti; quando un esito cambia includendo i fuori tema (seconda esecuzione). Poi registra i risultati con run.py note 6 \"...\"."
+  },
+  {
+   "id": 7, "name": "I tuoi ganci", "kind": "manual", "optional": true,
+   "explain": "Per le formule che ricorrono nei migliori Claude scrive ganci dell'utente: suo argomento, suo esempio, suo numero. Mai 'fai un video come questo'.",
+   "questions": [
+    {"key": "topics", "text": "Di quali argomenti parli nei tuoi contenuti?", "type": "list", "required": true},
+    {"key": "voice", "text": "Percorso del tuo voice.md, se ce l'hai", "type": "text", "required": false}
+   ],
+   "estimate": "pochi minuti",
+   "report": "3 ganci per formula vincente, pronti da dire. Offri /ig-reel o /yt-script se installati. Poi run.py done 7 --note \"...\"."
+  }
+ ]
+}

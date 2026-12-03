@@ -1,0 +1,24 @@
+{
+ "about": "Catalogo delle formule di gancio. Una formula descrive la FORMA del gancio, non l'argomento. Se nessuna va bene si usa 'nuova: <nome>' in formulas.tsv con la definizione nella colonna note; se ricorre in piu giri, va aggiunta qui.",
+ "formulas": [
+  {"name": "Versione migliore", "aliases": [], "shape": "la versione piu sana, economica, facile o veloce di qualcosa di familiare e desiderato", "example": "Torta al limone senza farina", "not_to_confuse": "Dimostrazione senza gancio: se il video mostra e basta, senza promettere un vantaggio rispetto all'originale"},
+  {"name": "Errore", "aliases": [], "shape": "l'errore che lo spettatore sta facendo, spesso senza saperlo", "example": "5 errori col congelatore che fai senza saperlo", "not_to_confuse": "Avvertimento: l'errore riguarda un comportamento dello spettatore, l'avvertimento un pericolo esterno"},
+  {"name": "Storia", "aliases": [], "shape": "il risultato o il caso di una persona con nome o profilo preciso", "example": "7 kg persi, pasta a pranzo e biscotti a colazione: la storia di Antonella", "not_to_confuse": "Promo / vlog: se la persona e il creator stesso che racconta la sua giornata o un evento"},
+  {"name": "Umorismo / situazione", "aliases": [], "shape": "una scena in cui ci si riconosce, recitata o raccontata per far ridere", "example": "Voi ditemi se e normale…", "not_to_confuse": "Reazione: se la scena e la reazione del creator a un'abitudine dello spettatore"},
+  {"name": "Smentita", "aliases": [], "shape": "una convinzione diffusa e sbagliata, o una truffa", "example": "La truffa dei semi di chia", "not_to_confuse": "Errore: la smentita attacca un'idea, l'errore un comportamento"},
+  {"name": "Avvertimento", "aliases": [], "shape": "un pericolo, un 'mai', un divieto", "example": "Non mangiare mai questo hamburger", "not_to_confuse": "Curiosita / paura: l'avvertimento chiede di evitare qualcosa"},
+  {"name": "Permesso", "aliases": [], "shape": "il contrario della restrizione abituale: puoi farlo, non serve rinunciare", "example": "Non rinunciare al pane!", "not_to_confuse": "Versione migliore: il permesso non cambia la cosa, la autorizza"},
+  {"name": "Nessuno te lo dice", "aliases": [], "shape": "un'informazione da addetti ai lavori, un trucco poco noto", "example": "Scommetto che non sapevi che…", "not_to_confuse": "Curiosita / paura: qui c'e un vantaggio pratico da portare a casa"},
+  {"name": "Curiosita / paura", "aliases": ["Curiosità / paura"], "shape": "un fatto strano, sorprendente o inquietante", "example": "Perche un taglio con la carta fa cosi male?", "not_to_confuse": "Domanda: se il gancio e una domanda aperta senza il fatto sorprendente"},
+  {"name": "Lista / superlativo", "aliases": [], "shape": "un elenco contato, il migliore o il peggiore di una categoria", "example": "I 3 cibi con l'indice glicemico piu alto al mondo", "not_to_confuse": "Errore: se la lista e di errori, vale Errore"},
+  {"name": "Confronto", "aliases": [], "shape": "due opzioni, un vincitore", "example": "Dieta da obeso vs super definito", "not_to_confuse": ""},
+  {"name": "Reazione", "aliases": [], "shape": "il creator reagisce a un'abitudine dello spettatore o a una tendenza", "example": "La mia reazione quando vedo la tua colazione", "not_to_confuse": "Umorismo / situazione"},
+  {"name": "Serie", "aliases": [], "shape": "un format ricorrente che il pubblico riconosce", "example": "Lo butto o lo recupero?", "not_to_confuse": "Domanda: se la domanda e il nome fisso di una serie, vale Serie"},
+  {"name": "Domanda", "aliases": ["Domanda si/no", "Domanda sì/no"], "shape": "il gancio e una domanda, si/no o aperta", "example": "Ci sono alimenti che favoriscono i brufoli?", "not_to_confuse": "Serie, Curiosita / paura"},
+  {"name": "Scoperta scientifica", "aliases": [], "shape": "una novita della ricerca, spesso con le fonti citate", "example": "La cura del cancro sta cambiando radicalmente", "not_to_confuse": "Spiegazione / lezione: qui c'e la novita, non la lezione"},
+  {"name": "Sfida", "aliases": [], "shape": "una prova proposta allo spettatore", "example": "Se riesci a farne 20 al giorno…", "not_to_confuse": ""},
+  {"name": "Spiegazione / lezione", "aliases": [], "shape": "una spiegazione didattica senza frase-gancio", "example": "Legge del reclutamento muscolare", "not_to_confuse": "Nessuno te lo dice: se la spiegazione si apre promettendo un'informazione poco nota"},
+  {"name": "Promo / vlog", "aliases": [], "shape": "autopromozione, eventi, aggiornamenti personali", "example": "Inizia il tour di presentazione del mio libro", "not_to_confuse": "Storia"},
+  {"name": "Dimostrazione senza gancio", "aliases": ["Ricetta senza gancio"], "shape": "una ricetta, un esercizio o un prodotto mostrati senza frase-gancio", "example": "Pizza focaccia in padella", "not_to_confuse": "Versione migliore"}
+ ]
+}
