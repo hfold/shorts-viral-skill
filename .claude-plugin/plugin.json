@@ -1,7 +1,7 @@
 {
   "name": "shorts-viral",
   "description": "Find the YouTube Shorts that work in a niche, ranked by multiple over each channel's own median, with the spoken hook from auto-captions. Built for non-English niches (default Italian).",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": { "name": "hfold" },
   "homepage": "https://github.com/hfold/shorts-viral-skill",
   "repository": "https://github.com/hfold/shorts-viral-skill",

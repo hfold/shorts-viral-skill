@@ -102,6 +102,9 @@ example and number, ready to say. Never "make a video like this one". Offer
 ## Rules
 
 - One step at a time, always with the user's explicit go-ahead.
+- If run.py prints a yt-dlp warning (missing, too old, or different from the
+  previous run or from the start of this run), tell the user; update only
+  with their OK, using the command it prints.
 - Only `run.py` decides state. Do not edit `run.json` or `run.md` by hand.
 - Never read or print the JSON files; use the summaries run.py prints.
 - Read, do not scrape: public data, a few dozen channels, pauses between

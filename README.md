@@ -30,8 +30,12 @@ cp -r shorts-viral-skill/skills/shorts-viral ~/.claude/skills/
 Requisiti: Python 3.9 o successivo e [yt-dlp](https://github.com/yt-dlp/yt-dlp):
 
 ```bash
-python -m pip install --user yt-dlp
+python -m pip install --user -U yt-dlp
 ```
+
+La skill è stata provata con yt-dlp 2026.11.23 (`requirements.txt`). Non è bloccata su una versione precisa, perché YouTube cambia spesso e yt-dlp va tenuto aggiornato. `run.py` avvisa se la versione installata è più vecchia, e se è diversa da quella del giro precedente o da quella con cui è iniziato il giro in corso. La versione usata in ogni passo resta scritta in `run.md`.
+
+Test (non usano la rete): `python -m unittest discover tests`
 
 ## Uso
 

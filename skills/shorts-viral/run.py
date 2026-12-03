@@ -34,7 +34,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from common import setup_utf8, thirds  # noqa: E402
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
+# Versione di yt-dlp con cui la skill e stata provata. Sotto questa si avvisa:
+# YouTube cambia spesso e le versioni vecchie smettono di leggere i dati. Non si
+# blocca una versione esatta, perche yt-dlp va aggiornato per continuare a funzionare.
+MIN_YTDLP = "2026.11.23"
+UPDATE_YTDLP = "python -m pip install --user -U yt-dlp"
 with open(os.path.join(HERE, "steps.json"), encoding="utf-8") as _fh:
     STEPS = {str(s["id"]): s for s in json.load(_fh)["steps"]}
 with open(os.path.join(HERE, "formulas_catalog.json"), encoding="utf-8") as _fh:
@@ -94,6 +99,27 @@ def step_state(st, n):
 
 def log(st, n, event):
     step_state(st, n)["history"].append(f"{now()} {event}")
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def ytdlp_version():
+    try:
+        import yt_dlp
+        return yt_dlp.version.__version__
+    except Exception:
+        return None
+
+
+def ytdlp_warnings(v):
+    if not v:
+        return ["ATTENZIONE: yt-dlp non e installato. Installa con:  python -m pip install --user yt-dlp"]
+    if version_tuple(v) < version_tuple(MIN_YTDLP):
+        return [f"ATTENZIONE: yt-dlp {v} e piu vecchio di {MIN_YTDLP}, la versione con cui la skill e stata "
+                f"provata. Se una raccolta trova pochi dati, aggiorna:  {UPDATE_YTDLP}"]
+    return []
 
 
 def invalidate_after(st, n):
@@ -194,7 +220,8 @@ def write_md(st):
             lines.append(f"- {q['key']}: {show(value(st, k, q['key']))}"
                          + ("" if q["key"] in ss["choices"] else " (predefinito)"))
         if ss.get("commands"):
-            lines += ["", "Comandi eseguiti:", ""] + [f"    {c}" for c in ss["commands"]]
+            lines += ["", "Comandi eseguiti" + (f" (yt-dlp {ss['yt_dlp']})" if ss.get("yt_dlp") else "") + ":", ""]
+            lines += [f"    {c}" for c in ss["commands"]]
         if ss.get("result"):
             lines += ["", "Risultato:", ""] + [f"    {r}" for r in ss["result"]]
         for note in ss.get("notes", []):
@@ -224,11 +251,7 @@ def cmd_init(a):
     os.makedirs(os.path.join(data, "logs"), exist_ok=True)
     prev = [p for p in glob.glob(os.path.join(a.root, "shorts-viral-data", slug, "*", "run.json"))
             if os.path.dirname(os.path.abspath(p)) != data]
-    try:
-        import yt_dlp
-        ytv = yt_dlp.version.__version__
-    except Exception:
-        ytv = None
+    ytv = ytdlp_version()
     st = {"sector": a.sector, "slug": slug, "date": name, "created": now(), "skill_version": VERSION,
           "yt_dlp": ytv, "previous": os.path.abspath(sorted(prev)[-1]) if prev else None,
           "steps": {}, "_data": data}
@@ -239,8 +262,13 @@ def cmd_init(a):
     print(f"Giro creato: {data}")
     if st["previous"]:
         print(f"Trovato un giro precedente dello stesso settore: le sue scelte verranno proposte come valori predefiniti.")
-    if not ytv:
-        print("ATTENZIONE: yt-dlp non e installato. Installa con:  python -m pip install --user yt-dlp")
+        with open(st["previous"], encoding="utf-8") as fh:
+            pv = json.load(fh).get("yt_dlp")
+        if pv and ytv and pv != ytv:
+            print(f"Nota: il giro precedente usava yt-dlp {pv}, questo usa {ytv}. Se i numeri cambiano molto "
+                  f"tra i due giri, una parte puo dipendere dallo strumento: dillo all'utente.")
+    for w in ytdlp_warnings(ytv):
+        print(w)
     print("Prossimo:  run.py ask 0")
 
 
@@ -382,6 +410,16 @@ def cmd_confirm(a):
 def run_commands(st, n):
     cmds = render(st, n)
     ss = step_state(st, n)
+    if STEPS[str(n)].get("network"):
+        v = ytdlp_version()
+        for w in ytdlp_warnings(v):
+            print(w)
+        if not v:
+            sys.exit("Passo non eseguito.")
+        if st.get("yt_dlp") and v != st["yt_dlp"]:
+            print(f"Nota: il giro e iniziato con yt-dlp {st['yt_dlp']}, questo passo usa {v}. Viene registrato in run.md.")
+            log(st, n, f"yt-dlp cambiato: {st['yt_dlp']} -> {v}")
+        ss["yt_dlp"] = v
     ss["status"], ss["commands"], ss["result"] = "running", [], []
     save(st)
     logpath = os.path.join(st["_data"], "logs", f"step{n}.log")

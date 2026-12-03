@@ -16,7 +16,7 @@
    "report": "Riepiloga le scelte e ricorda che i nomi noti sono la fonte migliore."
   },
   {
-   "id": 1, "name": "Fonti", "kind": "auto", "background": true,
+   "id": 1, "network": true, "name": "Fonti", "kind": "auto", "background": true,
    "explain": "Trova i canali del settore da tre fonti: le pagine hashtag degli Shorts (trovano chi e bravo con gli Shorts), le ricerche per parole chiave (trovano i professionisti diretti, costano una richiesta ciascuna) e i canali seme (i nomi dell'utente).",
    "questions": [
     {"key": "hashtags", "text": "Hashtag da usare (8-10, senza #)", "type": "list", "generate": true, "required": true,
@@ -41,7 +41,7 @@
    "report": "Quanti tenuti per gruppo, quanti scartati e perche, quali incerti. Proponi lo snowball: ospiti e collaboratori nei titoli dei migliori come nuovi semi (reset 0 e 1)."
   },
   {
-   "id": 3, "name": "Raccolta", "kind": "auto", "background": true,
+   "id": 3, "network": true, "name": "Raccolta", "kind": "auto", "background": true,
    "explain": "Per ogni canale tenuto legge gli ultimi N Shorts con le view, esclude quelli troppo giovani (date dal feed RSS pubblico del canale), calcola la mediana e il multiplo di ogni video.",
    "questions": [
     {"key": "n", "text": "Shorts per canale", "type": "int", "default": 40},
@@ -55,7 +55,7 @@
    "report": "Canali raccolti e saltati, giovani esclusi, mediane, quanti sopra 3x e 10x, i primi 15. Segnala i canali che dominano gli outlier e gli outlier estremi (100x+). Chiedi se escludere canali: si fa con reset 2."
   },
   {
-   "id": 4, "name": "Ganci", "kind": "auto", "background": true,
+   "id": 4, "network": true, "name": "Ganci", "kind": "auto", "background": true,
    "explain": "Per ogni canale sceglie i migliori, uno nella media e il peggiore (senza i medi e i deboli non si vede cosa distingue i migliori) e prende il gancio parlato dai sottotitoli automatici di YouTube. Nessun audio viene scaricato.",
    "questions": [
     {"key": "top", "text": "Quanti Shorts migliori per canale", "type": "int", "default": 2},
